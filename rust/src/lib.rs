@@ -1,5 +1,8 @@
 use wasm_bindgen::prelude::*;
 
+mod klocki;
+pub use klocki::*;
+
 #[wasm_bindgen]
 pub fn greet(name: &str) -> String {
     format!("Hello from Rust/WASM, {}!", name)
