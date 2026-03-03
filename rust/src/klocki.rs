@@ -40,6 +40,22 @@ impl<'b> Placement<'b> {
             lookup,
         })
     }
+
+    /// Change the nth position in the [Placement]. If the resulting placement is legal, then return Ok, otherwise Err.
+    fn change_nth_position<F>(&'b self, i: usize, update_func: F) -> Result<Placement<'b>, String>
+    where
+        F: Fn(XY) -> XY,
+    {
+        let positions = {
+            let mut positions = self.positions.clone();
+            let mut pos = positions.get_mut(i).ok_or("no such position")?;
+            *pos = update_func(*pos); // update the position
+            positions
+        };
+        // Possible optimization: use self.lookup to easily determine if updated position is legal. Do it so by checking if the piece at
+        // the potential new position overlaps with any other pieces.
+        Placement::new(self.board, &positions)
+    }
 }
 
 //impl<'board> PieceHandler<'board> {
@@ -73,16 +89,10 @@ const EMPTY_CHAR: char = '_';
 
 impl<'b> fmt::Display for Placement<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let grid =
-            if let Some(g) = LookupGrid::new(&self.board, &self.positions, LookupGridCreate::Any) {
-                g
-            } else {
-                return write!(f, "<illegal board>");
-            };
         let mut i = 0_usize;
         for _ in 0..self.board.dim.y {
             for _ in 0..self.board.dim.x {
-                let c = match grid.fields[i] {
+                let c = match self.lookup.fields[i] {
                     c if c == EMPTY_FIELD => EMPTY_CHAR,
                     c if c < CHARS.len() => CHARS[c],
                     _ => '?',
@@ -220,29 +230,29 @@ mod tests {
         assert_placement(&placement, expected);
     }
 
-    //    #[test]
-    //    fn test_move_piece() {
-    //        let mut board = get_simple_board();
-    //        board
-    //            .nth_piece_for_mut(0)
-    //            .unwrap()
-    //            .shift(XY::new(1, 0))
-    //            .unwrap();
-    //        let expected = r#"
-    //            _001_
-    //            _001_
-    //            22_1_
-    //            _____
-    //        "#;
-    //        assert_board(&board, expected);
-    //    }
-    //
-    //    #[test]
-    //    fn test_move_piece_illegal() {
-    //        let mut board = get_simple_board();
-    //        let result = board.nth_piece_for_mut(0).unwrap().shift(XY::new(0, 1));
-    //        assert!(result.is_err(), "actual:\n{}", board)
-    //    }
+    #[test]
+    fn test_move_piece() {
+        let board = get_simple_board();
+        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
+        let placement = placement
+            .change_nth_position(0, |pos| pos + XY::new(1, 0))
+            .unwrap();
+        let expected = r#"
+                _001_
+                _001_
+                22_1_
+                _____
+            "#;
+        assert_placement(&placement, expected);
+    }
+
+    #[test]
+    fn test_move_piece_illegal() {
+        let board = get_simple_board();
+        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
+        let placement = placement.change_nth_position(0, |pos| pos + XY::new(0, 1));
+        assert!(placement.is_err());
+    }
 
     fn get_simple_board() -> Board {
         Board {
