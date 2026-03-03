@@ -1,57 +1,48 @@
 use std::{fmt, ops::Add, ops::Sub};
 
+/// Represents the board with pieces but not yet places on the board. The
+/// placement changes, the Board (with is size and possible pieces) does not
+/// change.
 #[derive(Debug, Clone)]
 pub struct Board {
     /// Dimensions of the board. Must be positive.
     pub dim: XY,
 
-    /// The [Piece]s that are placed on this board.
+    /// The [Piece]s that are placed on this board. [Piece]s ar separate from
+    /// [placement] because placement can change, and pieces don't really change
     pub pieces: Vec<Piece>,
-
-    /// Placement of the pieces. The len. of [placement] is the same as [pieces].
-    pub placement: Vec<XY>,
+    ///// Placement of the pieces. The len. of [placement] is the same as [pieces].
+    //pub placement: Vec<XY>,
 }
 
-impl Board {
-    /// Return a piece on board for manipulation of the board in-place.
-    fn nth_piece_for_mut(&mut self, i: usize) -> Option<PieceHandler<'_>> {
-        if let (Some(_), Some(_)) = (self.pieces.get(i), self.placement.get(i)) {
-            Some(PieceHandler { board: self, i })
-        } else {
-            None
-        }
-    }
+pub struct Placement<'board> {
+    pub board: &'board Board,
+    /// Placement of the pieces. Size of positions must be the same as the size of [Board::pieces].
+    pub positions: Vec<XY>,
 }
 
-/// Auxiliary struct to manipulate pieces on board
-struct PieceHandler<'board> {
-    board: &'board mut Board,
-    /// Piece index.
-    i: usize,
-}
-
-impl<'board> PieceHandler<'board> {
-    /// The retuned result informs if the board is legal.
-    /// # Optimizations
-    /// Checking if the board is legal is suboptimal. It should not be necessary
-    /// to rebuild whole [LookupGrid] to see if the shifted board is legal. An
-    /// idea here is to have pre-computed [LookupGrid] in the parent board and
-    /// use that.
-    fn shift(&mut self, offset: XY) -> Result<(), ()> {
-        {
-            let p = self.board.placement.get_mut(self.i).unwrap();
-            *p = *p + offset;
-        }
-        if let Some(_) = LookupGrid::new(&self.board, LookupGridCreate::OnlyLegal) {
-            Ok(())
-        } else {
-            // Revert the mutation!
-            let p = self.board.placement.get_mut(self.i).unwrap();
-            *p = *p - offset;
-            Err(())
-        }
-    }
-}
+//impl<'board> PieceHandler<'board> {
+//    /// The retuned result informs if the board is legal.
+//    /// # Optimizations
+//    /// Checking if the board is legal is suboptimal. It should not be necessary
+//    /// to rebuild whole [LookupGrid] to see if the shifted board is legal. An
+//    /// idea here is to have pre-computed [LookupGrid] in the parent board and
+//    /// use that.
+//    fn shift(&mut self, offset: XY) -> Result<(), ()> {
+//        {
+//            let p = self.board.placement.get_mut(self.i).unwrap();
+//            *p = *p + offset;
+//        }
+//        if let Some(_) = LookupGrid::new(&self.board, LookupGridCreate::OnlyLegal) {
+//            Ok(())
+//        } else {
+//            // Revert the mutation!
+//            let p = self.board.placement.get_mut(self.i).unwrap();
+//            *p = *p - offset;
+//            Err(())
+//        }
+//    }
+//}
 
 const CHARS: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -59,7 +50,7 @@ const CHARS: &[char] = &[
 ];
 const EMPTY_CHAR: char = '_';
 
-impl fmt::Display for Board {
+impl<'b> fmt::Display for Placement<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let grid = if let Some(g) = LookupGrid::new(self, LookupGridCreate::Any) {
             g
@@ -67,8 +58,8 @@ impl fmt::Display for Board {
             return write!(f, "<illegal board>");
         };
         let mut i = 0_usize;
-        for _ in 0..self.dim.y {
-            for _ in 0..self.dim.x {
+        for _ in 0..self.board.dim.y {
+            for _ in 0..self.board.dim.x {
                 let c = match grid.fields[i] {
                     c if c == EMPTY_FIELD => EMPTY_CHAR,
                     c if c < CHARS.len() => CHARS[c],
@@ -97,20 +88,21 @@ enum LookupGridCreate {
     Any,
 }
 
-impl<'a> LookupGrid<'a> {
-    ///// Return the [LookupGrid] only if it is legal, that is, no piece goes outside the board.
-    //fn new_legal(board: &'a Board) -> Option<Self> {
-    //    Self::new(board, LookupGridCreate::OnlyLegal)
-    //}
-
-    fn new(board: &'a Board, mode: LookupGridCreate) -> Option<Self> {
+impl<'b> LookupGrid<'b> {
+    fn new(placement: &Placement<'b>, mode: LookupGridCreate) -> Option<Self> {
+        let board = placement.board;
         let dim_x = board.dim.x;
         let dim_y = board.dim.y;
         if dim_x <= 0 || dim_y <= 0 {
             panic!("illegal board dim {:?}, this should not happen", board.dim);
         }
         let mut fields: Vec<usize> = vec![EMPTY_FIELD; (dim_x * dim_y) as usize];
-        for (i, (piece, placement)) in board.pieces.iter().zip(board.placement.iter()).enumerate() {
+        for (i, (piece, placement)) in board
+            .pieces
+            .iter()
+            .zip(placement.positions.iter())
+            .enumerate()
+        {
             for dot in &piece.dots {
                 let dot_shifted = *dot + *placement;
                 let is_legal = if board.dim.contains(dot_shifted) {
@@ -140,6 +132,7 @@ pub struct Piece {
     /// Tells which parts of the board are taken by this [Piece], relative to (0,0).
     pub dots: Vec<XY>,
 }
+
 impl Piece {
     pub fn new_block(x: usize, y: usize) -> Self {
         let mut dots = Vec::with_capacity(x * y);
@@ -201,38 +194,42 @@ mod tests {
     #[test]
     fn test_simple_board() {
         let board = get_simple_board();
+        let placement = Placement {
+            board: &board,
+            positions: get_simple_positions(),
+        };
         let expected = r#"
-            00_1_
-            00_1_
-            22_1_
-            _____
-        "#;
-        assert_board(&board, expected);
+                00_1_
+                00_1_
+                22_1_
+                _____
+            "#;
+        assert_placement(&placement, expected);
     }
 
-    #[test]
-    fn test_move_piece() {
-        let mut board = get_simple_board();
-        board
-            .nth_piece_for_mut(0)
-            .unwrap()
-            .shift(XY::new(1, 0))
-            .unwrap();
-        let expected = r#"
-            _001_
-            _001_
-            22_1_
-            _____
-        "#;
-        assert_board(&board, expected);
-    }
-
-    #[test]
-    fn test_move_piece_illegal() {
-        let mut board = get_simple_board();
-        let result = board.nth_piece_for_mut(0).unwrap().shift(XY::new(0, 1));
-        assert!(result.is_err(), "actual:\n{}", board)
-    }
+    //    #[test]
+    //    fn test_move_piece() {
+    //        let mut board = get_simple_board();
+    //        board
+    //            .nth_piece_for_mut(0)
+    //            .unwrap()
+    //            .shift(XY::new(1, 0))
+    //            .unwrap();
+    //        let expected = r#"
+    //            _001_
+    //            _001_
+    //            22_1_
+    //            _____
+    //        "#;
+    //        assert_board(&board, expected);
+    //    }
+    //
+    //    #[test]
+    //    fn test_move_piece_illegal() {
+    //        let mut board = get_simple_board();
+    //        let result = board.nth_piece_for_mut(0).unwrap().shift(XY::new(0, 1));
+    //        assert!(result.is_err(), "actual:\n{}", board)
+    //    }
 
     fn get_simple_board() -> Board {
         Board {
@@ -242,11 +239,14 @@ mod tests {
                 Piece::new_block(1, 3), // 1
                 Piece::new_block(2, 1), // 2
             ],
-            placement: vec![XY::new(0, 0), XY::new(3, 0), XY::new(0, 2)],
         }
     }
 
-    fn assert_board(actual: &Board, expected: &str) {
+    fn get_simple_positions() -> Vec<XY> {
+        vec![XY::new(0, 0), XY::new(3, 0), XY::new(0, 2)]
+    }
+
+    fn assert_placement(actual: &Placement<'_>, expected: &str) {
         let actual = format!("{}", actual);
         let actual = trim(&actual);
         let expected = trim(expected);
