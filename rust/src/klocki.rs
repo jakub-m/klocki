@@ -41,6 +41,19 @@ impl<'b> Placement<'b> {
         })
     }
 
+    /// Take each piece and move each piece's positoin by 1 (4 directions). Return legal placements.
+    fn get_next_placements(&'b self) -> Vec<Placement<'b>> {
+        let mut new_placements: Vec<Placement<'b>> = Vec::new();
+        for i in 0..self.positions.len() {
+            for delta in &[XY::new(1, 0), XY::new(-1, 0), XY::new(0, 1), XY::new(0, -1)] {
+                if let Ok(new_placement) = self.change_nth_position(i, |pos| pos + *delta) {
+                    new_placements.push(new_placement);
+                }
+            }
+        }
+        new_placements
+    }
+
     /// Change the nth position in the [Placement]. If the resulting placement is legal, then return Ok, otherwise Err.
     fn change_nth_position<F>(&'b self, i: usize, update_func: F) -> Result<Placement<'b>, String>
     where
@@ -48,7 +61,7 @@ impl<'b> Placement<'b> {
     {
         let positions = {
             let mut positions = self.positions.clone();
-            let mut pos = positions.get_mut(i).ok_or("no such position")?;
+            let pos = positions.get_mut(i).ok_or("no such position")?;
             *pos = update_func(*pos); // update the position
             positions
         };
@@ -57,29 +70,6 @@ impl<'b> Placement<'b> {
         Placement::new(self.board, &positions)
     }
 }
-
-//impl<'board> PieceHandler<'board> {
-//    /// The retuned result informs if the board is legal.
-//    /// # Optimizations
-//    /// Checking if the board is legal is suboptimal. It should not be necessary
-//    /// to rebuild whole [LookupGrid] to see if the shifted board is legal. An
-//    /// idea here is to have pre-computed [LookupGrid] in the parent board and
-//    /// use that.
-//    fn shift(&mut self, offset: XY) -> Result<(), ()> {
-//        {
-//            let p = self.board.placement.get_mut(self.i).unwrap();
-//            *p = *p + offset;
-//        }
-//        if let Some(_) = LookupGrid::new(&self.board, LookupGridCreate::OnlyLegal) {
-//            Ok(())
-//        } else {
-//            // Revert the mutation!
-//            let p = self.board.placement.get_mut(self.i).unwrap();
-//            *p = *p - offset;
-//            Err(())
-//        }
-//    }
-//}
 
 const CHARS: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -252,6 +242,46 @@ mod tests {
         let placement = Placement::new(&board, &get_simple_positions()).unwrap();
         let placement = placement.change_nth_position(0, |pos| pos + XY::new(0, 1));
         assert!(placement.is_err());
+    }
+
+    #[test]
+    fn test_next_placements_trivial() {
+        let board = Board {
+            dim: XY { x: 3, y: 3 },
+            pieces: vec![Piece::new_block(1, 1)],
+        };
+        let placement = Placement::new(&board, &[XY::new(1, 1)]).unwrap();
+        let mut placement_strings: Vec<String> = placement
+            .get_next_placements()
+            .iter()
+            .map(|p| trim(&format!("{}", p)))
+            .collect();
+        placement_strings.sort();
+        let actual = placement_strings.join("\n\n");
+        let expected = trim(
+            r#"
+            _0_
+            ___
+            ___
+
+            ___
+            0__
+            ___
+
+            ___
+            __0
+            ___
+
+            ___
+            ___
+            _0_
+        "#,
+        );
+
+        assert_eq!(
+            actual, expected,
+            "actual:\n{actual}\n\nexpected:\n{expected}"
+        );
     }
 
     fn get_simple_board() -> Board {
