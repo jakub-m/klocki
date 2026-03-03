@@ -245,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn test_next_placements_trivial() {
+    fn test_next_placements_trivial_1x1() {
         let board = Board {
             dim: XY { x: 3, y: 3 },
             pieces: vec![Piece::new_block(1, 1)],
@@ -275,6 +275,38 @@ mod tests {
             ___
             ___
             _0_
+        "#,
+        );
+
+        assert_eq!(
+            actual, expected,
+            "actual:\n{actual}\n\nexpected:\n{expected}"
+        );
+    }
+
+    #[test]
+    fn test_next_placements_trivial_2x2() {
+        let board = Board {
+            dim: XY { x: 3, y: 3 },
+            pieces: vec![Piece::new_block(2, 2)],
+        };
+        let placement = Placement::new(&board, &[XY::new(0, 0)]).unwrap();
+        let mut placement_strings: Vec<String> = placement
+            .get_next_placements()
+            .iter()
+            .map(|p| trim(&format!("{}", p)))
+            .collect();
+        placement_strings.sort();
+        let actual = placement_strings.join("\n\n");
+        let expected = trim(
+            r#"
+            _00
+            _00
+            ___
+
+            ___
+            00_
+            00_
         "#,
         );
 
