@@ -9,6 +9,7 @@ build-rust:
 dev: build-rust
     npx vite
 
+t: test
 # Run Rust tests
 test:
     cd rust && cargo test
