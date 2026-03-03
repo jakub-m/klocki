@@ -11,14 +11,35 @@ pub struct Board {
     /// The [Piece]s that are placed on this board. [Piece]s ar separate from
     /// [placement] because placement can change, and pieces don't really change
     pub pieces: Vec<Piece>,
-    ///// Placement of the pieces. The len. of [placement] is the same as [pieces].
-    //pub placement: Vec<XY>,
 }
 
 pub struct Placement<'board> {
-    pub board: &'board Board,
+    board: &'board Board,
     /// Placement of the pieces. Size of positions must be the same as the size of [Board::pieces].
-    pub positions: Vec<XY>,
+    positions: Vec<XY>,
+    lookup: LookupGrid<'board>,
+}
+
+impl<'b> Placement<'b> {
+    fn new(board: &'b Board, positions: &[XY]) -> Result<Placement<'b>, String> {
+        let positions: Vec<XY> = positions.iter().cloned().collect();
+        if positions.len() != board.pieces.len() {
+            return Err("number of pieces and positions should match".to_string());
+        }
+
+        let lookup =
+            if let Some(g) = LookupGrid::new(&board, &positions, LookupGridCreate::OnlyLegal) {
+                g
+            } else {
+                return Err("the resulting grid seems illegal".to_string());
+            };
+
+        Ok(Placement {
+            board,
+            positions,
+            lookup,
+        })
+    }
 }
 
 //impl<'board> PieceHandler<'board> {
@@ -52,11 +73,12 @@ const EMPTY_CHAR: char = '_';
 
 impl<'b> fmt::Display for Placement<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let grid = if let Some(g) = LookupGrid::new(self, LookupGridCreate::Any) {
-            g
-        } else {
-            return write!(f, "<illegal board>");
-        };
+        let grid =
+            if let Some(g) = LookupGrid::new(&self.board, &self.positions, LookupGridCreate::Any) {
+                g
+            } else {
+                return write!(f, "<illegal board>");
+            };
         let mut i = 0_usize;
         for _ in 0..self.board.dim.y {
             for _ in 0..self.board.dim.x {
@@ -89,20 +111,14 @@ enum LookupGridCreate {
 }
 
 impl<'b> LookupGrid<'b> {
-    fn new(placement: &Placement<'b>, mode: LookupGridCreate) -> Option<Self> {
-        let board = placement.board;
+    fn new(board: &'b Board, positions: &[XY], mode: LookupGridCreate) -> Option<Self> {
         let dim_x = board.dim.x;
         let dim_y = board.dim.y;
         if dim_x <= 0 || dim_y <= 0 {
             panic!("illegal board dim {:?}, this should not happen", board.dim);
         }
         let mut fields: Vec<usize> = vec![EMPTY_FIELD; (dim_x * dim_y) as usize];
-        for (i, (piece, placement)) in board
-            .pieces
-            .iter()
-            .zip(placement.positions.iter())
-            .enumerate()
-        {
+        for (i, (piece, placement)) in board.pieces.iter().zip(positions.iter()).enumerate() {
             for dot in &piece.dots {
                 let dot_shifted = *dot + *placement;
                 let is_legal = if board.dim.contains(dot_shifted) {
@@ -194,10 +210,7 @@ mod tests {
     #[test]
     fn test_simple_board() {
         let board = get_simple_board();
-        let placement = Placement {
-            board: &board,
-            positions: get_simple_positions(),
-        };
+        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
         let expected = r#"
                 00_1_
                 00_1_
