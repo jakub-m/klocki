@@ -31,7 +31,11 @@ impl<'b> Placement<'b> {
             if let Some(g) = LookupGrid::new(&board, &positions, LookupGridCreate::OnlyLegal) {
                 g
             } else {
-                return Err("the resulting grid seems illegal".to_string());
+                if let Some(g) = LookupGrid::new(&board, &positions, LookupGridCreate::Any) {
+                    return Err(format!("the resulting grid seems illegal:\n{g}"));
+                } else {
+                    return Err("the resulting grid seems illegal".to_string());
+                }
             };
 
         Ok(Placement {
@@ -79,10 +83,16 @@ const EMPTY_CHAR: char = '_';
 
 impl<'b> fmt::Display for Placement<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.lookup)
+    }
+}
+
+impl<'b> fmt::Display for LookupGrid<'b> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut i = 0_usize;
         for _ in 0..self.board.dim.y {
             for _ in 0..self.board.dim.x {
-                let c = match self.lookup.fields[i] {
+                let c = match self.fields[i] {
                     c if c == EMPTY_FIELD => EMPTY_CHAR,
                     c if c < CHARS.len() => CHARS[c],
                     _ => '?',
@@ -92,7 +102,6 @@ impl<'b> fmt::Display for Placement<'b> {
             }
             write!(f, "\n")?;
         }
-
         Ok(())
     }
 }
@@ -307,6 +316,54 @@ mod tests {
             ___
             00_
             00_
+        "#,
+        );
+
+        assert_eq!(
+            actual, expected,
+            "actual:\n{actual}\n\nexpected:\n{expected}"
+        );
+    }
+
+    #[test]
+    fn test_next_placements_two_2x1_1x2() {
+        let board = Board {
+            dim: XY { x: 3, y: 3 },
+            pieces: vec![Piece::new_block(1, 2), Piece::new_block(2, 1)],
+        };
+
+        let placement = match Placement::new(&board, &[XY::new(0, 0), XY::new(1, 2)]) {
+            Ok(p) => p,
+            Err(e) => {
+                panic!("{}", e);
+            }
+        };
+        println!("initial:\n{}", placement);
+
+        let mut placement_strings: Vec<String> = placement
+            .get_next_placements()
+            .iter()
+            .map(|p| trim(&format!("{}", p)))
+            .collect();
+        placement_strings.sort();
+        let actual = placement_strings.join("\n\n");
+        let expected = trim(
+            r#"
+            0__
+            011
+            ___
+
+            0__
+            0__
+            11_
+
+            _0_
+            _0_
+            _11
+
+            ___
+            0__
+            011
         "#,
         );
 
