@@ -1,4 +1,8 @@
-use std::{fmt, ops::Add, ops::Sub};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    ops::{Add, Sub},
+};
 
 /// Represents the board with pieces but not yet places on the board. The
 /// placement changes, the Board (with is size and possible pieces) does not
@@ -6,11 +10,39 @@ use std::{fmt, ops::Add, ops::Sub};
 #[derive(Debug, Clone)]
 pub struct Board {
     /// Dimensions of the board. Must be positive.
-    pub dim: XY,
+    dim: XY,
 
     /// The [Piece]s that are placed on this board. [Piece]s ar separate from
     /// [placement] because placement can change, and pieces don't really change
-    pub pieces: Vec<Piece>,
+    pieces: Vec<(Piece, Kind)>,
+}
+
+/// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots).
+#[derive(Debug, Clone, Copy)]
+struct Kind(usize);
+
+impl Board {
+    fn new(dim: XY, pieces: &[Piece]) -> Board {
+        let mut known_kinds: HashMap<Vec<XY>, Kind> = HashMap::new();
+        let mut pieces_with_kinds: Vec<(Piece, Kind)> = Vec::new();
+
+        for piece in pieces {
+            let mut dots = piece.dots.to_owned();
+            dots.sort(); // this is for equivalence of different order of dots.
+            if let Some(kind) = known_kinds.get(&dots) {
+                pieces_with_kinds.push((piece.clone(), *kind));
+            } else {
+                let kind = Kind(known_kinds.len());
+                known_kinds.insert(dots, kind);
+                pieces_with_kinds.push((piece.clone(), kind));
+            }
+        }
+
+        Board {
+            dim,
+            pieces: pieces_with_kinds,
+        }
+    }
 }
 
 pub struct Placement<'board> {
@@ -127,7 +159,9 @@ impl<'b> LookupGrid<'b> {
             panic!("illegal board dim {:?}, this should not happen", board.dim);
         }
         let mut fields: Vec<usize> = vec![EMPTY_FIELD; (dim_x * dim_y) as usize];
-        for (i, (piece, placement)) in board.pieces.iter().zip(positions.iter()).enumerate() {
+        for (i, ((piece, _kind), placement)) in
+            board.pieces.iter().zip(positions.iter()).enumerate()
+        {
             for dot in &piece.dots {
                 let dot_shifted = *dot + *placement;
                 let is_legal = if board.dim.contains(dot_shifted) {
@@ -173,7 +207,7 @@ impl Piece {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct XY {
     pub x: i8,
     pub y: i8,
@@ -255,10 +289,7 @@ mod tests {
 
     #[test]
     fn test_next_placements_trivial_1x1() {
-        let board = Board {
-            dim: XY { x: 3, y: 3 },
-            pieces: vec![Piece::new_block(1, 1)],
-        };
+        let board = Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]);
         let placement = Placement::new(&board, &[XY::new(1, 1)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
@@ -295,10 +326,7 @@ mod tests {
 
     #[test]
     fn test_next_placements_trivial_2x2() {
-        let board = Board {
-            dim: XY { x: 3, y: 3 },
-            pieces: vec![Piece::new_block(2, 2)],
-        };
+        let board = Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(2, 2)]);
         let placement = Placement::new(&board, &[XY::new(0, 0)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
@@ -327,10 +355,10 @@ mod tests {
 
     #[test]
     fn test_next_placements_two_2x1_1x2() {
-        let board = Board {
-            dim: XY { x: 3, y: 3 },
-            pieces: vec![Piece::new_block(1, 2), Piece::new_block(2, 1)],
-        };
+        let board = Board::new(
+            XY { x: 3, y: 3 },
+            &[Piece::new_block(1, 2), Piece::new_block(2, 1)],
+        );
 
         let placement = match Placement::new(&board, &[XY::new(0, 0), XY::new(1, 2)]) {
             Ok(p) => p,
@@ -374,14 +402,14 @@ mod tests {
     }
 
     fn get_simple_board() -> Board {
-        Board {
-            dim: XY { x: 5, y: 4 },
-            pieces: vec![
+        Board::new(
+            XY { x: 5, y: 4 },
+            &[
                 Piece::new_block(2, 2), // 0
                 Piece::new_block(1, 3), // 1
                 Piece::new_block(2, 1), // 2
             ],
-        }
+        )
     }
 
     fn get_simple_positions() -> Vec<XY> {
