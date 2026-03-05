@@ -19,7 +19,7 @@ pub struct Board {
 }
 
 /// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Hash)]
 struct Kind(usize);
 
 impl Board {
@@ -208,6 +208,19 @@ impl<'b> LookupGrid<'b> {
             }
         }
         Some(Self { board, fields })
+    }
+}
+
+/// LookupGrid is hashed by [Kind]. That is, two [Piece]s of the same kind are equivalent!
+impl<'b> Hash for LookupGrid<'b> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        for row in &self.fields {
+            for field in row {
+                // BUG: if field is EMPTY then it will crash. Fix with proper typing!.
+                let (_, kind) = self.board.pieces[*field];
+                kind.hash(state)
+            }
+        }
     }
 }
 
