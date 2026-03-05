@@ -1,6 +1,7 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     fmt,
+    hash::Hash,
     ops::{Add, Sub},
 };
 
@@ -13,7 +14,7 @@ pub struct Board {
     dim: XY,
 
     /// The [Piece]s that are placed on this board. [Piece]s ar separate from
-    /// [placement] because placement can change, and pieces don't really change
+    /// [placement] because placement can change, and pieces don't really change.
     pieces: Vec<(Piece, Kind)>,
 }
 
@@ -107,6 +108,16 @@ impl<'b> Placement<'b> {
     }
 }
 
+impl<'b> Hash for Placement<'b> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        todo!();
+
+        //self.board.hash(state);
+        //self.positions.hash(state);
+        //self.lookup.hash(state);
+    }
+}
+
 const CHARS: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
     'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v', 'y', 'z',
@@ -141,6 +152,7 @@ impl<'b> fmt::Display for LookupGrid<'b> {
 /// A grid that denotes which pieces are placed where on the board.
 pub struct LookupGrid<'a> {
     board: &'a Board,
+    /// The values of the vector are the indexes of the pieces in the [Board::pieces].
     fields: Vec<usize>,
 }
 
