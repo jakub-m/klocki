@@ -3,6 +3,7 @@ use std::{
     fmt,
     hash::Hash,
     ops::{Add, Sub},
+    rc::Rc,
 };
 
 /// Represents the board with pieces but not yet places on the board. The
@@ -46,30 +47,31 @@ impl Board {
     }
 }
 
-pub struct Placement<'board> {
-    board: &'board Board,
+pub struct Placement {
+    board: Rc<Board>,
     /// Placement of the pieces. Size of positions must be the same as the size of [Board::pieces].
     positions: Vec<XY>,
-    lookup: LookupGrid<'board>,
+    lookup: LookupGrid,
 }
 
-impl<'b> Placement<'b> {
-    fn new(board: &'b Board, positions: &[XY]) -> Result<Placement<'b>, String> {
+impl Placement {
+    fn new(board: Rc<Board>, positions: &[XY]) -> Result<Placement, String> {
         let positions: Vec<XY> = positions.iter().cloned().collect();
         if positions.len() != board.pieces.len() {
             return Err("number of pieces and positions should match".to_string());
         }
 
-        let lookup =
-            if let Some(g) = LookupGrid::new(&board, &positions, LookupGridCreate::OnlyLegal) {
-                g
+        let lookup = if let Some(g) =
+            LookupGrid::new(Rc::clone(&board), &positions, LookupGridCreate::OnlyLegal)
+        {
+            g
+        } else {
+            if let Some(g) = LookupGrid::new(board, &positions, LookupGridCreate::Any) {
+                return Err(format!("the resulting grid seems illegal:\n{g}"));
             } else {
-                if let Some(g) = LookupGrid::new(&board, &positions, LookupGridCreate::Any) {
-                    return Err(format!("the resulting grid seems illegal:\n{g}"));
-                } else {
-                    return Err("the resulting grid seems illegal".to_string());
-                }
-            };
+                return Err("the resulting grid seems illegal".to_string());
+            }
+        };
 
         Ok(Placement {
             board,
@@ -79,8 +81,8 @@ impl<'b> Placement<'b> {
     }
 
     /// Take each piece and move each piece's positoin by 1 (4 directions). Return legal placements.
-    pub fn get_next_placements(&'b self) -> Vec<Placement<'b>> {
-        let mut new_placements: Vec<Placement<'b>> = Vec::new();
+    pub fn get_next_placements(&self) -> Vec<Placement> {
+        let mut new_placements: Vec<Placement> = Vec::new();
         for i in 0..self.positions.len() {
             for delta in &[XY::new(1, 0), XY::new(-1, 0), XY::new(0, 1), XY::new(0, -1)] {
                 if let Ok(new_placement) = self.change_nth_position(i, |pos| pos + *delta) {
@@ -92,7 +94,7 @@ impl<'b> Placement<'b> {
     }
 
     /// Change the nth position in the [Placement]. If the resulting placement is legal, then return Ok, otherwise Err.
-    fn change_nth_position<F>(&'b self, i: usize, update_func: F) -> Result<Placement<'b>, String>
+    fn change_nth_position<F>(&self, i: usize, update_func: F) -> Result<Placement, String>
     where
         F: Fn(XY) -> XY,
     {
@@ -104,14 +106,13 @@ impl<'b> Placement<'b> {
         };
         // Possible optimization: use self.lookup to easily determine if updated position is legal. Do it so by checking if the piece at
         // the potential new position overlaps with any other pieces.
-        Placement::new(self.board, &positions)
+        Placement::new(Rc::clone(&self.board), &positions)
     }
 }
 
-impl<'b> Hash for Placement<'b> {
+impl Hash for Placement {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         todo!();
-
         //self.board.hash(state);
         //self.positions.hash(state);
         //self.lookup.hash(state);
@@ -119,7 +120,7 @@ impl<'b> Hash for Placement<'b> {
 }
 
 /// Equality check is done by comparision of [LookupGrid]s by [Kind] of the pieces.
-impl<'b> PartialEq for Placement<'b> {
+impl PartialEq for Placement {
     fn eq(&self, other: &Self) -> bool {
         for (self_row, other_row) in self.lookup.fields.iter().zip(other.lookup.fields.iter()) {
             for (self_field, other_field) in self_row.iter().zip(other_row.iter()) {
@@ -129,7 +130,7 @@ impl<'b> PartialEq for Placement<'b> {
                     (Some(_), None) => return false,
                     (Some(self_i), Some(other_i)) => {
                         let (_, self_kind) = self.board.pieces[*self_i];
-                        let (_, other_kind) = other.board.pieces[*self_i];
+                        let (_, other_kind) = other.board.pieces[*other_i];
                         if self_kind != other_kind {
                             return false;
                         }
@@ -141,7 +142,7 @@ impl<'b> PartialEq for Placement<'b> {
     }
 }
 
-impl<'b> Eq for Placement<'b> {}
+impl Eq for Placement {}
 
 const CHARS: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',
@@ -149,13 +150,13 @@ const CHARS: &[char] = &[
 ];
 const EMPTY_CHAR: char = '_';
 
-impl<'b> fmt::Display for Placement<'b> {
+impl fmt::Display for Placement {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.lookup)
     }
 }
 
-impl<'b> fmt::Display for LookupGrid<'b> {
+impl fmt::Display for LookupGrid {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for row in &self.fields {
             for field in row {
@@ -178,8 +179,8 @@ impl<'b> fmt::Display for LookupGrid<'b> {
 }
 
 /// A grid that denotes which pieces are placed where on the board.
-pub struct LookupGrid<'a> {
-    board: &'a Board,
+pub struct LookupGrid {
+    board: Rc<Board>,
     /// The values of the vector are the indexes of the pieces in the [Board::pieces].
     /// Indexing is: row, then column.
     fields: Vec<Vec<PieceIndex>>,
@@ -195,8 +196,8 @@ enum LookupGridCreate {
     Any,
 }
 
-impl<'b> LookupGrid<'b> {
-    fn new(board: &'b Board, positions: &[XY], mode: LookupGridCreate) -> Option<Self> {
+impl LookupGrid {
+    fn new(board: Rc<Board>, positions: &[XY], mode: LookupGridCreate) -> Option<Self> {
         let dim_x = board.dim.x;
         let dim_y = board.dim.y;
         if dim_x <= 0 || dim_y <= 0 {
@@ -245,7 +246,7 @@ impl<'b> LookupGrid<'b> {
 }
 
 /// LookupGrid is hashed by [Kind]. That is, two [Piece]s of the same kind are equivalent!
-impl<'b> Hash for LookupGrid<'b> {
+impl Hash for LookupGrid {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         for row in &self.fields {
             for field in row {
@@ -328,8 +329,8 @@ mod tests {
 
     #[test]
     fn test_simple_board() {
-        let board = get_simple_board();
-        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
+        let board = Rc::new(get_simple_board());
+        let placement = Placement::new(board, &get_simple_positions()).unwrap();
         let expected = r#"
                 00_1_
                 00_1_
@@ -341,8 +342,8 @@ mod tests {
 
     #[test]
     fn test_move_piece() {
-        let board = get_simple_board();
-        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
+        let board = Rc::new(get_simple_board());
+        let placement = Placement::new(board, &get_simple_positions()).unwrap();
         let placement = placement
             .change_nth_position(0, |pos| pos + XY::new(1, 0))
             .unwrap();
@@ -357,16 +358,16 @@ mod tests {
 
     #[test]
     fn test_move_piece_illegal() {
-        let board = get_simple_board();
-        let placement = Placement::new(&board, &get_simple_positions()).unwrap();
+        let board = Rc::new(get_simple_board());
+        let placement = Placement::new(board, &get_simple_positions()).unwrap();
         let placement = placement.change_nth_position(0, |pos| pos + XY::new(0, 1));
         assert!(placement.is_err());
     }
 
     #[test]
     fn test_next_placements_trivial_1x1() {
-        let board = Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]);
-        let placement = Placement::new(&board, &[XY::new(1, 1)]).unwrap();
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]));
+        let placement = Placement::new(board, &[XY::new(1, 1)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
             .iter()
@@ -402,8 +403,8 @@ mod tests {
 
     #[test]
     fn test_next_placements_trivial_2x2() {
-        let board = Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(2, 2)]);
-        let placement = Placement::new(&board, &[XY::new(0, 0)]).unwrap();
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(2, 2)]));
+        let placement = Placement::new(board, &[XY::new(0, 0)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
             .iter()
@@ -431,12 +432,12 @@ mod tests {
 
     #[test]
     fn test_next_placements_two_2x1_1x2() {
-        let board = Board::new(
+        let board = Rc::new(Board::new(
             XY { x: 3, y: 3 },
             &[Piece::new_block(1, 2), Piece::new_block(2, 1)],
-        );
+        ));
 
-        let placement = match Placement::new(&board, &[XY::new(0, 0), XY::new(1, 2)]) {
+        let placement = match Placement::new(board, &[XY::new(0, 0), XY::new(1, 2)]) {
             Ok(p) => p,
             Err(e) => {
                 panic!("{}", e);
@@ -500,7 +501,7 @@ mod tests {
         vec![XY::new(0, 0), XY::new(3, 0), XY::new(0, 2)]
     }
 
-    fn assert_placement(actual: &Placement<'_>, expected: &str) {
+    fn assert_placement(actual: &Placement, expected: &str) {
         let actual = format!("{}", actual);
         let actual = trim(&actual);
         let expected = trim(expected);

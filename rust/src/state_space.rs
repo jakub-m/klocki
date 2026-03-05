@@ -5,12 +5,10 @@ use crate::{Board, Placement};
 /// Generate whole state space for specific board. The state space consists of
 /// all the [Placement]s. Equivalent placements (the pieces with the same Kind
 /// at the same positions) are listed only once.
-pub struct StateSpace<'b> {
-    board: &'b Board,
-}
+pub struct StateSpace {}
 
-impl<'b> StateSpace<'b> {
-    fn new(initial_placement: Placement<'b>) -> StateSpace<'b> {
+impl StateSpace {
+    fn new(initial_placement: Placement) -> StateSpace {
         //let mut visited_placements: HashSet<Placement<'b>> = HashSet::new();
         //let mut remaining_placements: Vec<Placement<'b>> = vec![initial_placement];
         //while let Some(ref p) = remaining_placements.pop() {
