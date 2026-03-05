@@ -19,7 +19,7 @@ pub struct Board {
 }
 
 /// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots).
-#[derive(Debug, Clone, Copy, Hash)]
+#[derive(Debug, Clone, Copy, Hash, PartialEq)]
 struct Kind(usize);
 
 impl Board {
@@ -79,7 +79,7 @@ impl<'b> Placement<'b> {
     }
 
     /// Take each piece and move each piece's positoin by 1 (4 directions). Return legal placements.
-    fn get_next_placements(&'b self) -> Vec<Placement<'b>> {
+    pub fn get_next_placements(&'b self) -> Vec<Placement<'b>> {
         let mut new_placements: Vec<Placement<'b>> = Vec::new();
         for i in 0..self.positions.len() {
             for delta in &[XY::new(1, 0), XY::new(-1, 0), XY::new(0, 1), XY::new(0, -1)] {
@@ -117,6 +117,31 @@ impl<'b> Hash for Placement<'b> {
         //self.lookup.hash(state);
     }
 }
+
+/// Equality check is done by comparision of [LookupGrid]s by [Kind] of the pieces.
+impl<'b> PartialEq for Placement<'b> {
+    fn eq(&self, other: &Self) -> bool {
+        for (self_row, other_row) in self.lookup.fields.iter().zip(other.lookup.fields.iter()) {
+            for (self_field, other_field) in self_row.iter().zip(other_row.iter()) {
+                match (self_field, other_field) {
+                    (None, None) => continue,
+                    (None, Some(_)) => return false,
+                    (Some(_), None) => return false,
+                    (Some(self_i), Some(other_i)) => {
+                        let (_, self_kind) = self.board.pieces[*self_i];
+                        let (_, other_kind) = other.board.pieces[*self_i];
+                        if self_kind != other_kind {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+}
+
+impl<'b> Eq for Placement<'b> {}
 
 const CHARS: &[char] = &[
     '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i',

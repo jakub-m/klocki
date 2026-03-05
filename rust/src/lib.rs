@@ -1,7 +1,9 @@
 use wasm_bindgen::prelude::*;
 
 mod klocki;
+mod state_space;
 pub use klocki::*;
+pub use state_space::*;
 
 #[wasm_bindgen]
 pub fn greet(name: &str) -> String {
