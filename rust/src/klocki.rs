@@ -133,15 +133,14 @@ impl<'b> fmt::Display for Placement<'b> {
 impl<'b> fmt::Display for LookupGrid<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut i = 0_usize;
-        for _ in 0..self.board.dim.y {
-            for _ in 0..self.board.dim.x {
-                let c = match self.fields[i] {
-                    c if c == EMPTY_FIELD => EMPTY_CHAR,
-                    c if c < CHARS.len() => CHARS[c],
+        for row in &self.fields {
+            for field in row {
+                let c = match *field {
+                    field if field == EMPTY_FIELD => EMPTY_CHAR,
+                    field if field < CHARS.len() => CHARS[field],
                     _ => '?',
                 };
                 write!(f, "{}", c)?;
-                i += 1;
             }
             write!(f, "\n")?;
         }
@@ -153,7 +152,8 @@ impl<'b> fmt::Display for LookupGrid<'b> {
 pub struct LookupGrid<'a> {
     board: &'a Board,
     /// The values of the vector are the indexes of the pieces in the [Board::pieces].
-    fields: Vec<usize>,
+    /// Indexing is: row, then column.
+    fields: Vec<Vec<usize>>,
 }
 
 const EMPTY_FIELD: usize = usize::MAX;
@@ -170,21 +170,36 @@ impl<'b> LookupGrid<'b> {
         if dim_x <= 0 || dim_y <= 0 {
             panic!("illegal board dim {:?}, this should not happen", board.dim);
         }
-        let mut fields: Vec<usize> = vec![EMPTY_FIELD; (dim_x * dim_y) as usize];
+        let empty_row: Vec<usize> = (0..dim_x).map(|_| EMPTY_FIELD).collect();
+        let mut fields: Vec<Vec<usize>> = (0..dim_y).map(|_| empty_row.clone()).collect();
+        drop(empty_row);
+
         for (i, ((piece, _kind), placement)) in
             board.pieces.iter().zip(positions.iter()).enumerate()
         {
+            // Got concrete piece, now iterate over all the "dots" that a piece is composed of and put the index of the piece
+            // in the corresponding fields of the lookup grid.
             for dot in &piece.dots {
                 let dot_shifted = *dot + *placement;
-                let is_legal = if board.dim.contains(dot_shifted) {
-                    let i_mut = (dim_x * dot_shifted.y + dot_shifted.x) as usize;
-                    if fields[i_mut] == EMPTY_FIELD {
-                        fields[i_mut] = i;
-                        true
+                let is_legal = if dot_shifted.y >= 0
+                    && let Some(row_mut) = fields.get_mut(dot_shifted.y as usize)
+                {
+                    if dot_shifted.x >= 0
+                        && let Some(field) = row_mut.get_mut(dot_shifted.x as usize)
+                    {
+                        if *field == EMPTY_FIELD {
+                            *field = i;
+                            true
+                        } else {
+                            // illegal, field is already taken by other piece
+                            false
+                        }
                     } else {
+                        // illegal, col outside.
                         false
                     }
                 } else {
+                    // illegal, row outside.
                     false
                 };
 
