@@ -132,7 +132,6 @@ impl<'b> fmt::Display for Placement<'b> {
 
 impl<'b> fmt::Display for LookupGrid<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut i = 0_usize;
         for row in &self.fields {
             for field in row {
                 let c = match *field {
@@ -393,7 +392,15 @@ mod tests {
                 panic!("{}", e);
             }
         };
-        println!("initial:\n{}", placement);
+        assert_placement(
+            // initial placement
+            &placement,
+            r#"
+            0__
+            0__
+            _11
+        "#,
+        );
 
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
