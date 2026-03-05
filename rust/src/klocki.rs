@@ -134,10 +134,15 @@ impl<'b> fmt::Display for LookupGrid<'b> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for row in &self.fields {
             for field in row {
-                let c = match *field {
-                    field if field == EMPTY_FIELD => EMPTY_CHAR,
-                    field if field < CHARS.len() => CHARS[field],
-                    _ => '?',
+                let c = if let Some(field) = field {
+                    let field = *field;
+                    if field < CHARS.len() {
+                        CHARS[field]
+                    } else {
+                        '?'
+                    }
+                } else {
+                    EMPTY_CHAR
                 };
                 write!(f, "{}", c)?;
             }
@@ -152,8 +157,11 @@ pub struct LookupGrid<'a> {
     board: &'a Board,
     /// The values of the vector are the indexes of the pieces in the [Board::pieces].
     /// Indexing is: row, then column.
-    fields: Vec<Vec<usize>>,
+    fields: Vec<Vec<PieceIndex>>,
 }
+
+/// Index of particular [Piece] in [Board].
+type PieceIndex = Option<usize>;
 
 const EMPTY_FIELD: usize = usize::MAX;
 
@@ -169,11 +177,11 @@ impl<'b> LookupGrid<'b> {
         if dim_x <= 0 || dim_y <= 0 {
             panic!("illegal board dim {:?}, this should not happen", board.dim);
         }
-        let empty_row: Vec<usize> = (0..dim_x).map(|_| EMPTY_FIELD).collect();
-        let mut fields: Vec<Vec<usize>> = (0..dim_y).map(|_| empty_row.clone()).collect();
+        let empty_row: Vec<PieceIndex> = (0..dim_x).map(|_| None).collect();
+        let mut fields: Vec<Vec<PieceIndex>> = (0..dim_y).map(|_| empty_row.clone()).collect();
         drop(empty_row);
 
-        for (i, ((piece, _kind), placement)) in
+        for (i_piece, ((piece, _kind), placement)) in
             board.pieces.iter().zip(positions.iter()).enumerate()
         {
             // Got concrete piece, now iterate over all the "dots" that a piece is composed of and put the index of the piece
@@ -186,12 +194,12 @@ impl<'b> LookupGrid<'b> {
                     if dot_shifted.x >= 0
                         && let Some(field) = row_mut.get_mut(dot_shifted.x as usize)
                     {
-                        if *field == EMPTY_FIELD {
-                            *field = i;
-                            true
-                        } else {
-                            // illegal, field is already taken by other piece
+                        if field.is_some() {
+                            // illegal. tie field is already taken by other piece.
                             false
+                        } else {
+                            *field = Some(i_piece);
+                            true
                         }
                     } else {
                         // illegal, col outside.
@@ -216,8 +224,12 @@ impl<'b> Hash for LookupGrid<'b> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         for row in &self.fields {
             for field in row {
-                // BUG: if field is EMPTY then it will crash. Fix with proper typing!.
-                let (_, kind) = self.board.pieces[*field];
+                let kind: Option<Kind> = if let Some(field) = field {
+                    let (_, kind) = self.board.pieces[*field];
+                    Some(kind)
+                } else {
+                    None
+                };
                 kind.hash(state)
             }
         }
