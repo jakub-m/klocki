@@ -47,6 +47,7 @@ impl Board {
     }
 }
 
+#[derive(Debug)]
 pub struct Placement {
     board: Rc<Board>,
     /// Placement of the pieces. Size of positions must be the same as the size of [Board::pieces].
@@ -112,10 +113,7 @@ impl Placement {
 
 impl Hash for Placement {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        todo!();
-        //self.board.hash(state);
-        //self.positions.hash(state);
-        //self.lookup.hash(state);
+        self.lookup.hash(state)
     }
 }
 
@@ -179,6 +177,7 @@ impl fmt::Display for LookupGrid {
 }
 
 /// A grid that denotes which pieces are placed where on the board.
+#[derive(Debug)]
 pub struct LookupGrid {
     board: Rc<Board>,
     /// The values of the vector are the indexes of the pieces in the [Board::pieces].
@@ -188,8 +187,6 @@ pub struct LookupGrid {
 
 /// Index of particular [Piece] in [Board].
 type PieceIndex = Option<usize>;
-
-const EMPTY_FIELD: usize = usize::MAX;
 
 enum LookupGridCreate {
     OnlyLegal,
@@ -248,15 +245,15 @@ impl LookupGrid {
 /// LookupGrid is hashed by [Kind]. That is, two [Piece]s of the same kind are equivalent!
 impl Hash for LookupGrid {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        for row in &self.fields {
-            for field in row {
+        for (i_row, row) in self.fields.iter().enumerate() {
+            for (i_field, field) in row.iter().enumerate() {
                 let kind: Option<Kind> = if let Some(field) = field {
                     let (_, kind) = self.board.pieces[*field];
                     Some(kind)
                 } else {
                     None
                 };
-                kind.hash(state)
+                (i_row, i_field, kind).hash(state)
             }
         }
     }
@@ -294,11 +291,6 @@ impl XY {
     pub fn new(x: i8, y: i8) -> Self {
         Self { x, y }
     }
-
-    // Assume that [self] is a box of dimensions of [XY], starting at 0,0. Checks of other is within this box.
-    fn contains(self, other: XY) -> bool {
-        other.x >= 0 && other.y >= 0 && other.x < self.x && other.y < self.y
-    }
 }
 
 impl Add for XY {
@@ -325,6 +317,8 @@ impl Sub for XY {
 
 #[cfg(test)]
 mod tests {
+    use std::hash::{DefaultHasher, Hasher};
+
     use super::*;
 
     #[test]
@@ -486,6 +480,28 @@ mod tests {
         );
     }
 
+    #[test]
+    fn test_eq_hash_two_dots() {
+        let board = Rc::new(Board::new(
+            XY::new(2, 2),
+            &[Piece::new_block(1, 1), Piece::new_block(1, 1)],
+        ));
+
+        assert_equivalent(cross_placements(&board, XY::new(0, 0), XY::new(0, 1)));
+        assert_equivalent(cross_placements(&board, XY::new(1, 0), XY::new(1, 1)));
+        assert_equivalent(cross_placements(&board, XY::new(0, 0), XY::new(1, 1)));
+    }
+
+    #[test]
+    fn test_eq_hash_different_blocks() {
+        let board = Rc::new(Board::new(
+            XY::new(2, 2),
+            &[Piece::new_block(1, 1), Piece::new_block(1, 2)],
+        ));
+
+        assert_not_equivalent(cross_placements(&board, XY::new(0, 0), XY::new(1, 0)));
+    }
+
     fn get_simple_board() -> Board {
         Board::new(
             XY { x: 5, y: 4 },
@@ -501,12 +517,44 @@ mod tests {
         vec![XY::new(0, 0), XY::new(3, 0), XY::new(0, 2)]
     }
 
+    #[track_caller]
     fn assert_placement(actual: &Placement, expected: &str) {
         let actual = format!("{}", actual);
         let actual = trim(&actual);
         let expected = trim(expected);
         println!("actual:\n{actual}\nexpected:\n{expected}");
         assert_eq!(&actual, &expected)
+    }
+
+    #[track_caller]
+    fn assert_equivalent(placements: [Placement; 2]) {
+        let [a, b] = placements;
+        let hash_a = get_hash(&a);
+        let hash_b = get_hash(&b);
+        assert_eq!(hash_a, hash_b, "hashes expected to be equal");
+        assert_eq!(a, b, "placements expected to be equal");
+    }
+
+    #[track_caller]
+    fn assert_not_equivalent(placements: [Placement; 2]) {
+        let [a, b] = placements;
+        let hash_a = get_hash(&a);
+        let hash_b = get_hash(&b);
+        assert_ne!(hash_a, hash_b, "hashes expected to be different");
+        assert_ne!(a, b, "placements expected to be different");
+    }
+
+    fn get_hash(placement: &Placement) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        placement.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn cross_placements(board: &Rc<Board>, a: XY, b: XY) -> [Placement; 2] {
+        [
+            Placement::new(Rc::clone(&board), &[a, b]).unwrap(),
+            Placement::new(Rc::clone(&board), &[b, a]).unwrap(),
+        ]
     }
 
     fn trim(s: &str) -> String {
