@@ -24,7 +24,7 @@ pub struct Board {
 struct Kind(usize);
 
 impl Board {
-    fn new(dim: XY, pieces: &[Piece]) -> Board {
+    pub fn new(dim: XY, pieces: &[Piece]) -> Board {
         let mut known_kinds: HashMap<Vec<XY>, Kind> = HashMap::new();
         let mut pieces_with_kinds: Vec<(Piece, Kind)> = Vec::new();
 
@@ -56,7 +56,7 @@ pub struct Placement {
 }
 
 impl Placement {
-    fn new(board: Rc<Board>, positions: &[XY]) -> Result<Placement, String> {
+    pub fn new(board: Rc<Board>, positions: &[XY]) -> Result<Placement, String> {
         let positions: Vec<XY> = positions.iter().cloned().collect();
         if positions.len() != board.pieces.len() {
             return Err("number of pieces and positions should match".to_string());

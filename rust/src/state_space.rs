@@ -1,35 +1,123 @@
 use crate::Placement;
-use std::{collections::HashSet, rc::Rc};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 /// Generate whole state space for specific board. The state space consists of
 /// all the [Placement]s. Equivalent placements (the pieces with the same Kind
 /// at the same positions) are listed only once.
 pub struct StateSpace {
-    edges: Vec<(Rc<Placement>, Rc<Placement>)>,
+    nodes: Vec<RcPlacement>,
+    edges: Vec<(NodeIndex, NodeIndex)>,
 }
 
-impl StateSpace {
-    fn new(initial_placement: Rc<Placement>) -> StateSpace {
-        let mut edges: Vec<(Rc<Placement>, Rc<Placement>)> = Vec::new();
+type RcPlacement = Rc<Placement>;
+/// Index in the vector of nodes.
+type NodeIndex = usize;
 
-        let mut visited_placements: HashSet<Rc<Placement>> = HashSet::new();
-        let mut remaining_to_visit: Vec<Rc<Placement>> = vec![initial_placement];
+impl StateSpace {
+    fn new(initial_placement: &Rc<Placement>) -> StateSpace {
+        let mut node_map: HashMap<RcPlacement, NodeIndex> = HashMap::new();
+        let mut nodes: Vec<RcPlacement> = Vec::new();
+        let mut edges: Vec<(NodeIndex, NodeIndex)> = Vec::new();
+        let mut remaining_to_visit: Vec<RcPlacement> = Vec::new();
+
+        let mut handle_next_node = |next: &RcPlacement,
+                                    node_map: &mut HashMap<RcPlacement, NodeIndex>,
+                                    remaining_to_visit: &mut Vec<RcPlacement>|
+         -> NodeIndex {
+            if let Some(next_node_index) = node_map.get(next) {
+                *next_node_index
+            } else {
+                let next_node_index: NodeIndex = nodes.len();
+                node_map.insert(Rc::clone(next), next_node_index);
+                nodes.push(Rc::clone(next));
+                remaining_to_visit.push(Rc::clone(next));
+                next_node_index
+            }
+        };
+
+        handle_next_node(initial_placement, &mut node_map, &mut remaining_to_visit);
         while let Some(ref current) = remaining_to_visit.pop() {
+            // println!("=======================\ncurrent:\n{}", current);
             // hashset because we care only about unique placements.
-            let next_placements: HashSet<Rc<Placement>> = current
+            let next_placements: HashSet<RcPlacement> = current
                 .get_next_placements()
                 .into_iter()
                 .map(|p| Rc::new(p))
                 .collect();
 
+            let current_node_index = *node_map
+                .get(current)
+                .expect("BUG did not find current node index");
+            // println!("current node index: {current_node_index}");
             for next in &next_placements {
-                edges.push((Rc::clone(current), Rc::clone(next)));
-                if visited_placements.insert(Rc::clone(next)) {
-                    remaining_to_visit.push(Rc::clone(next))
-                }
+                // println!("next:\n{}", next);
+                let next_node_index =
+                    handle_next_node(next, &mut node_map, &mut remaining_to_visit);
+                // println!("next_node_index {next_node_index}");
+                edges.push((current_node_index, next_node_index));
+                // println!("edge {current_node_index} {next_node_index}");
             }
         }
 
-        StateSpace { edges }
+        StateSpace { edges, nodes }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Board, Piece, Placement, XY};
+    use std::rc::Rc;
+
+    #[test]
+    fn test_simple_state_2x1_dot() {
+        let board = Rc::new(Board::new(XY { x: 2, y: 1 }, &[Piece::new_block(1, 1)]));
+        let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
+        let ss = StateSpace::new(&placement);
+        assert_eq!(ss.nodes.len(), 2, "wrong number of nodes");
+        assert_eq!(ss.edges.len(), 2, "wrong number of edges");
+    }
+
+    #[test]
+    fn test_simple_state_2x2_dot() {
+        let board = Rc::new(Board::new(XY { x: 2, y: 2 }, &[Piece::new_block(1, 1)]));
+        let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
+        let ss = StateSpace::new(&placement);
+        assert_eq!(ss.nodes.len(), 4, "wrong number of nodes");
+        assert_eq!(ss.edges.len(), 8, "wrong number of edges");
+    }
+
+    #[test]
+    fn test_simple_state_3x3_dot() {
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]));
+        let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
+        let ss = StateSpace::new(&placement);
+        assert_eq!(ss.nodes.len(), 9, "wrong number of nodes");
+        assert_eq!(ss.edges.len(), 24, "wrong number of edges");
+    }
+
+    #[test]
+    fn test_simple_state_3x2_1d_2v() {
+        let board = Rc::new(Board::new(
+            XY { x: 3, y: 2 },
+            &[Piece::new_block(1, 1), Piece::new_block(1, 2)],
+        ));
+        let placement = Rc::new(Placement::new(board, &[XY::new(0, 0), XY::new(1, 0)]).unwrap());
+        let ss = StateSpace::new(&placement);
+        assert_eq!(ss.nodes.len(), 6, "wrong number of nodes");
+
+        //for (e1, e2) in &ss.edges {
+        //    let n1 = &ss.nodes.get(*e1).unwrap();
+        //    let n2 = &ss.nodes.get(*e2).unwrap();
+        //    println!("EDGE {e1} -> {e2}");
+        //    println!("{n1}\n");
+        //    println!("{n2}");
+        //    println!("");
+        //}
+
+        assert_eq!(ss.edges.len(), 14, "wrong number of edges");
     }
 }
