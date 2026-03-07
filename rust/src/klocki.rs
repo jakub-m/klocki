@@ -81,6 +81,10 @@ impl Placement {
         })
     }
 
+    pub fn positions(&self) -> &[XY] {
+        &self.positions
+    }
+
     /// Take each piece and move each piece's positoin by 1 (4 directions). Return legal placements.
     pub fn get_next_placements(&self) -> Vec<Placement> {
         let mut new_placements: Vec<Placement> = Vec::new();
