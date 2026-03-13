@@ -16,34 +16,39 @@ pub struct Board {
 
     /// The [Piece]s that are placed on this board. [Piece]s ar separate from
     /// [placement] because placement can change, and pieces don't really change.
-    pieces: Vec<(Piece, Kind)>,
+    pieces: Vec<PieceOfKind>,
 }
 
-/// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots).
+/// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots of the same color).
 #[derive(Debug, Clone, Copy, Hash, PartialEq)]
 struct Kind(usize);
 
+#[derive(Debug, Clone)]
+pub struct PieceOfKind((Piece, Kind));
+
+/// Assign kinds to pieces based on shape
+pub fn assign_kinds_to_pieces_by_shape(pieces: &[Piece]) -> Vec<PieceOfKind> {
+    let mut known_kinds: HashMap<Vec<XY>, Kind> = HashMap::new();
+    let mut pieces_of_kind: Vec<PieceOfKind> = Vec::new();
+
+    for piece in pieces {
+        let mut dots = piece.dots.to_owned();
+        dots.sort(); // this is for equivalence of different order of dots.
+        if let Some(kind) = known_kinds.get(&dots) {
+            pieces_of_kind.push(PieceOfKind((piece.clone(), *kind)));
+        } else {
+            let kind = Kind(known_kinds.len());
+            known_kinds.insert(dots, kind);
+            pieces_of_kind.push(PieceOfKind((piece.clone(), kind)));
+        }
+    }
+    pieces_of_kind
+}
+
 impl Board {
     pub fn new(dim: XY, pieces: &[Piece]) -> Board {
-        let mut known_kinds: HashMap<Vec<XY>, Kind> = HashMap::new();
-        let mut pieces_with_kinds: Vec<(Piece, Kind)> = Vec::new();
-
-        for piece in pieces {
-            let mut dots = piece.dots.to_owned();
-            dots.sort(); // this is for equivalence of different order of dots.
-            if let Some(kind) = known_kinds.get(&dots) {
-                pieces_with_kinds.push((piece.clone(), *kind));
-            } else {
-                let kind = Kind(known_kinds.len());
-                known_kinds.insert(dots, kind);
-                pieces_with_kinds.push((piece.clone(), kind));
-            }
-        }
-
-        Board {
-            dim,
-            pieces: pieces_with_kinds,
-        }
+        let pieces = assign_kinds_to_pieces_by_shape(pieces);
+        Board { dim, pieces }
     }
 }
 
@@ -131,8 +136,8 @@ impl PartialEq for Placement {
                     (None, Some(_)) => return false,
                     (Some(_), None) => return false,
                     (Some(self_i), Some(other_i)) => {
-                        let (_, self_kind) = self.board.pieces[*self_i];
-                        let (_, other_kind) = other.board.pieces[*other_i];
+                        let PieceOfKind((_, self_kind)) = self.board.pieces[*self_i];
+                        let PieceOfKind((_, other_kind)) = other.board.pieces[*other_i];
                         if self_kind != other_kind {
                             return false;
                         }
@@ -208,7 +213,7 @@ impl LookupGrid {
         let mut fields: Vec<Vec<PieceIndex>> = (0..dim_y).map(|_| empty_row.clone()).collect();
         drop(empty_row);
 
-        for (i_piece, ((piece, _kind), placement)) in
+        for (i_piece, (PieceOfKind((piece, _kind)), placement)) in
             board.pieces.iter().zip(positions.iter()).enumerate()
         {
             // Got concrete piece, now iterate over all the "dots" that a piece is composed of and put the index of the piece
@@ -252,7 +257,7 @@ impl Hash for LookupGrid {
         for (i_row, row) in self.fields.iter().enumerate() {
             for (i_field, field) in row.iter().enumerate() {
                 let kind: Option<Kind> = if let Some(field) = field {
-                    let (_, kind) = self.board.pieces[*field];
+                    let PieceOfKind((_, kind)) = self.board.pieces[*field];
                     Some(kind)
                 } else {
                     None
