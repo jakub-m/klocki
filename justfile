@@ -9,6 +9,10 @@ build-rust:
 dev: build-rust
     npx vite
 
+# Start frontend only (no rust build)
+frontend:
+    npx vite
+
 t: test
 # Run Rust tests
 test:

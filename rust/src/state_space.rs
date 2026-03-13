@@ -17,7 +17,7 @@ type RcPlacement = Rc<Placement>;
 type NodeIndex = usize;
 
 impl StateSpace {
-    fn new(initial_placement: &Rc<Placement>) -> StateSpace {
+    pub fn new(initial_placement: &Rc<Placement>) -> StateSpace {
         let mut node_map: HashMap<RcPlacement, NodeIndex> = HashMap::new();
         let mut nodes: Vec<RcPlacement> = Vec::new();
         let mut edges: Vec<(NodeIndex, NodeIndex)> = Vec::new();
@@ -63,6 +63,14 @@ impl StateSpace {
         }
 
         StateSpace { edges, nodes }
+    }
+
+    pub fn nodes(&self) -> &[RcPlacement] {
+        &self.nodes
+    }
+
+    pub fn edges(&self) -> &[(NodeIndex, NodeIndex)] {
+        &self.edges
     }
 }
 

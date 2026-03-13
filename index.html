@@ -3,10 +3,47 @@
 <head>
   <meta charset="UTF-8">
   <title>klocki</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 20px;
+    }
+    .controls {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .controls label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .controls input[type="number"] {
+      width: 50px;
+    }
+    .controls button {
+      padding: 4px 10px;
+      cursor: pointer;
+    }
+    canvas {
+      border: 2px solid #333;
+      display: block;
+    }
+  </style>
 </head>
 <body>
   <h1>klocki</h1>
-  <pre id="output"></pre>
+  <div class="controls">
+    <label>Width: <input id="grid-width" type="number" min="1" max="20" value="5"></label>
+    <label>Height: <input id="grid-height" type="number" min="1" max="20" value="5"></label>
+    <button data-add-block="1x1">Add 1x1</button>
+    <button data-add-block="2x1">Add 2x1</button>
+    <button data-add-block="1x2">Add 1x2</button>
+    <button data-add-block="2x2">Add 2x2</button>
+  </div>
+  <canvas id="grid-canvas"></canvas>
   <script type="module" src="/src/index.ts"></script>
 </body>
 </html>
