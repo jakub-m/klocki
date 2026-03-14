@@ -9,6 +9,18 @@ export interface Block {
 
 const BLOCK_COLORS = ["#4a90d9", "#d94a4a", "#4ad94a", "#d9d94a", "#d94ad9", "#4ad9d9"];
 
+const SHAPE_COLOR_MAP: Record<string, string> = {};
+let nextColorIdx = 0;
+
+function shapeColor(w: number, h: number): string {
+  const key = `${w}x${h}`;
+  if (!(key in SHAPE_COLOR_MAP)) {
+    SHAPE_COLOR_MAP[key] = BLOCK_COLORS[nextColorIdx % BLOCK_COLORS.length];
+    nextColorIdx++;
+  }
+  return SHAPE_COLOR_MAP[key];
+}
+
 export class Grid {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -18,13 +30,7 @@ export class Grid {
   private blocks: Block[] = [];
   private nextId = 0;
 
-  private dragging: Block | null = null;
-  // offset from block's top-left corner to mouse position in grid units
-  private dragOffsetX = 0;
-  private dragOffsetY = 0;
-  // pixel position during drag for smooth rendering before snap
-  private dragPixelX = 0;
-  private dragPixelY = 0;
+  private selected: Block | null = null;
 
   constructor(canvas: HTMLCanvasElement, gridW: number, gridH: number) {
     this.canvas = canvas;
@@ -33,10 +39,8 @@ export class Grid {
     this.gridH = gridH;
     this.resize();
 
-    this.canvas.addEventListener("mousedown", this.onMouseDown);
-    this.canvas.addEventListener("mousemove", this.onMouseMove);
-    this.canvas.addEventListener("mouseup", this.onMouseUp);
-    this.canvas.addEventListener("mouseleave", this.onMouseUp);
+    this.canvas.addEventListener("click", this.onClick);
+    window.addEventListener("keydown", this.onKeyDown);
   }
 
   resize() {
@@ -48,10 +52,12 @@ export class Grid {
   setGridSize(w: number, h: number) {
     this.gridW = w;
     this.gridH = h;
-    // remove blocks that no longer fit
     this.blocks = this.blocks.filter(
       (b) => b.x + b.w <= this.gridW && b.y + b.h <= this.gridH
     );
+    if (this.selected && !this.blocks.includes(this.selected)) {
+      this.selected = null;
+    }
     this.resize();
   }
 
@@ -65,7 +71,7 @@ export class Grid {
       y: pos.y,
       w,
       h,
-      color: BLOCK_COLORS[this.blocks.length % BLOCK_COLORS.length],
+      color: shapeColor(w, h),
     });
     this.draw();
     return true;
@@ -118,14 +124,16 @@ export class Grid {
       ctx.stroke();
     }
 
-    // blocks (draw non-dragging first, then dragging on top)
     for (const b of this.blocks) {
-      if (b === this.dragging) continue;
       this.drawBlock(b, b.x * cs, b.y * cs);
     }
 
-    if (this.dragging) {
-      this.drawBlock(this.dragging, this.dragPixelX, this.dragPixelY);
+    if (this.selected) {
+      const s = this.selected;
+      const pad = 2;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(s.x * cs + pad, s.y * cs + pad, s.w * cs - pad * 2, s.h * cs - pad * 2);
     }
   };
 
@@ -160,62 +168,86 @@ export class Grid {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
-  private onMouseDown = (e: MouseEvent) => {
+  private nearestBlockInDirection(from: Block, dx: number, dy: number): Block | null {
+    const fx = from.x + from.w / 2;
+    const fy = from.y + from.h / 2;
+    let best: Block | null = null;
+    let bestDist = Infinity;
+
+    for (const b of this.blocks) {
+      if (b === from) continue;
+      const bx = b.x + b.w / 2;
+      const by = b.y + b.h / 2;
+      const rx = bx - fx;
+      const ry = by - fy;
+
+      // block must be in the requested direction
+      if (dx !== 0 && Math.sign(rx) !== dx) continue;
+      if (dy !== 0 && Math.sign(ry) !== dy) continue;
+
+      const dist = rx * rx + ry * ry;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  private onClick = (e: MouseEvent) => {
     const { x, y } = this.canvasCoords(e);
     const block = this.blockAt(x, y);
-    if (!block) return;
-
-    this.dragging = block;
-    this.dragOffsetX = x - block.x * this.cellSize;
-    this.dragOffsetY = y - block.y * this.cellSize;
-    this.dragPixelX = block.x * this.cellSize;
-    this.dragPixelY = block.y * this.cellSize;
-
-    // move to end of array so it renders on top
-    const idx = this.blocks.indexOf(block);
-    this.blocks.splice(idx, 1);
-    this.blocks.push(block);
-
+    // toggle selection: click same block deselects, click empty deselects
+    this.selected = block === this.selected ? null : block;
     this.draw();
   };
 
-  private onMouseMove = (e: MouseEvent) => {
-    if (!this.dragging) return;
-
-    const { x, y } = this.canvasCoords(e);
-    this.dragPixelX = x - this.dragOffsetX;
-    this.dragPixelY = y - this.dragOffsetY;
-    this.draw();
-  };
-
-  private onMouseUp = () => {
-    if (!this.dragging) return;
-
-    const b = this.dragging;
-    // snap to nearest grid cell
-    let snapX = Math.round(this.dragPixelX / this.cellSize);
-    let snapY = Math.round(this.dragPixelY / this.cellSize);
-
-    // clamp to grid bounds
-    snapX = Math.max(0, Math.min(this.gridW - b.w, snapX));
-    snapY = Math.max(0, Math.min(this.gridH - b.h, snapY));
-
-    // if snapped position collides, revert to original
-    if (this.collides(snapX, snapY, b.w, b.h, b)) {
-      // keep original position (already stored in b.x, b.y)
-    } else {
-      b.x = snapX;
-      b.y = snapY;
+  private onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Tab" && this.blocks.length > 0) {
+      e.preventDefault();
+      const idx = this.selected ? this.blocks.indexOf(this.selected) : -1;
+      const len = this.blocks.length;
+      const next = e.shiftKey ? (idx - 1 + len) % len : (idx + 1) % len;
+      this.selected = this.blocks[next];
+      this.draw();
+      return;
     }
 
-    this.dragging = null;
+    if (!this.selected) return;
+
+    let dx = 0, dy = 0;
+    switch (e.key) {
+      case "ArrowLeft":  dx = -1; break;
+      case "ArrowRight": dx = 1;  break;
+      case "ArrowUp":    dy = -1; break;
+      case "ArrowDown":  dy = 1;  break;
+      default: return;
+    }
+
+    e.preventDefault();
+
+    const b = this.selected;
+
+    if (e.shiftKey) {
+      const neighbor = this.nearestBlockInDirection(b, dx, dy);
+      if (neighbor) this.selected = neighbor;
+      this.draw();
+      return;
+    }
+
+    const nx = b.x + dx;
+    const ny = b.y + dy;
+
+    if (nx < 0 || ny < 0 || nx + b.w > this.gridW || ny + b.h > this.gridH) return;
+    if (this.collides(nx, ny, b.w, b.h, b)) return;
+
+    b.x = nx;
+    b.y = ny;
     this.draw();
   };
 
   destroy() {
-    this.canvas.removeEventListener("mousedown", this.onMouseDown);
-    this.canvas.removeEventListener("mousemove", this.onMouseMove);
-    this.canvas.removeEventListener("mouseup", this.onMouseUp);
-    this.canvas.removeEventListener("mouseleave", this.onMouseUp);
+    this.canvas.removeEventListener("click", this.onClick);
+    window.removeEventListener("keydown", this.onKeyDown);
   }
 }

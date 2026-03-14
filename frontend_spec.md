@@ -11,11 +11,13 @@ A 2D grid rendered on an HTML Canvas.
 ### Grid
 - Cell size: 60px.
 - Light gray background with grid lines.
-- Blocks are colored rectangles with a 2px border and padding.
+- Blocks are colored rectangles with a 2px border and padding. Blocks of the same shape (same width x height) share the same color.
 - Blocks snap to integer grid positions.
 
-### Drag & Drop
-- Click a block to start dragging. The block renders on top during the drag.
-- Block follows the mouse smoothly while dragging.
-- On release, the block snaps to the nearest grid cell.
-- If the snapped position is out of bounds or collides with another block, the block reverts to its original position.
+### Selection & Movement
+- Click a block to select it. A white highlight border indicates the selected block.
+- Click the same block again or click empty space to deselect.
+- Tab cycles through blocks forward, Shift+Tab cycles backward.
+- Arrow keys move the selected block by one cell in that direction.
+- Shift+Arrow selects the nearest block in that direction.
+- Movement is blocked if the target position is out of bounds or collides with another block.
