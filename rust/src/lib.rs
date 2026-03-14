@@ -46,16 +46,17 @@ pub fn get_all_states_for_board(config: JsValue) -> Result<JsValue, JsError> {
     let js_board: JsBoard = serde_wasm_bindgen::from_value(config)?;
 
     let dim = XY::new(js_board.width as i8, js_board.height as i8);
-    let pieces: Vec<Piece> = js_board
+    let raw_pieces: Vec<Piece> = js_board
         .pieces
         .iter()
         .map(|p| Piece {
-            dots: p.dots.iter().copied().map(js_xy_to_xy).collect(),
+            shape: p.dots.iter().copied().map(js_xy_to_xy).collect(),
         })
         .collect();
     let positions: Vec<XY> = js_board.pieces.iter().map(|p| js_xy_to_xy(p.pos)).collect();
+    let pieces = assign_kinds_to_pieces_by_shape(&raw_pieces);
 
-    let board = Rc::new(Board::new(dim, &pieces));
+    let board = Rc::new(Board::new(dim, &pieces).map_err(|e| JsError::new(&e))?);
     let placement = Rc::new(Placement::new(board, &positions).map_err(|e| JsError::new(&e))?);
     let state_space = StateSpace::new(&placement);
 

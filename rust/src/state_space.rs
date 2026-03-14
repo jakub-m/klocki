@@ -77,12 +77,13 @@ impl StateSpace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Board, Piece, Placement, XY};
+    use crate::{assign_kinds_to_pieces_by_shape, Board, Piece, Placement, XY};
     use std::rc::Rc;
 
     #[test]
     fn test_simple_state_2x1_dot() {
-        let board = Rc::new(Board::new(XY { x: 2, y: 1 }, &[Piece::new_block(1, 1)]));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
+        let board = Rc::new(Board::new(XY { x: 2, y: 1 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
         let ss = StateSpace::new(&placement);
         assert_eq!(ss.nodes.len(), 2, "wrong number of nodes");
@@ -91,7 +92,8 @@ mod tests {
 
     #[test]
     fn test_simple_state_2x2_dot() {
-        let board = Rc::new(Board::new(XY { x: 2, y: 2 }, &[Piece::new_block(1, 1)]));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
+        let board = Rc::new(Board::new(XY { x: 2, y: 2 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
         let ss = StateSpace::new(&placement);
         assert_eq!(ss.nodes.len(), 4, "wrong number of nodes");
@@ -100,7 +102,8 @@ mod tests {
 
     #[test]
     fn test_simple_state_3x3_dot() {
-        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
         let ss = StateSpace::new(&placement);
         assert_eq!(ss.nodes.len(), 9, "wrong number of nodes");
@@ -109,10 +112,8 @@ mod tests {
 
     #[test]
     fn test_simple_state_3x2_1d_2v() {
-        let board = Rc::new(Board::new(
-            XY { x: 3, y: 2 },
-            &[Piece::new_block(1, 1), Piece::new_block(1, 2)],
-        ));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 2)]);
+        let board = Rc::new(Board::new(XY { x: 3, y: 2 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0), XY::new(1, 0)]).unwrap());
         let ss = StateSpace::new(&placement);
         assert_eq!(ss.nodes.len(), 6, "wrong number of nodes");

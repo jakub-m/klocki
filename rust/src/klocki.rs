@@ -1,6 +1,6 @@
 use std::{
     collections::HashMap,
-    fmt,
+    fmt::{self},
     hash::Hash,
     ops::{Add, Sub},
     rc::Rc,
@@ -19,9 +19,12 @@ pub struct Board {
     pieces: Vec<PieceOfKind>,
 }
 
-/// A [Kind] is associated with a unique kind. If two pieces have the same kind, they are equivalent (like, two 1x1 dots of the same color).
+/// A [Kind] is associated with a unique kind. If two pieces have the same kind,
+/// they are equivalent (like, two 1x1 shapes of the same color).
+/// Pieces with different shape must have different [Kind].
 #[derive(Debug, Clone, Copy, Hash, PartialEq)]
 struct Kind(usize);
+impl Eq for Kind {}
 
 #[derive(Debug, Clone)]
 pub struct PieceOfKind((Piece, Kind));
@@ -32,13 +35,13 @@ pub fn assign_kinds_to_pieces_by_shape(pieces: &[Piece]) -> Vec<PieceOfKind> {
     let mut pieces_of_kind: Vec<PieceOfKind> = Vec::new();
 
     for piece in pieces {
-        let mut dots = piece.dots.to_owned();
-        dots.sort(); // this is for equivalence of different order of dots.
-        if let Some(kind) = known_kinds.get(&dots) {
+        let mut shape = piece.shape.to_owned();
+        shape.sort(); // this is for equivalence of different order of dots that build the shapes.
+        if let Some(kind) = known_kinds.get(&shape) {
             pieces_of_kind.push(PieceOfKind((piece.clone(), *kind)));
         } else {
             let kind = Kind(known_kinds.len());
-            known_kinds.insert(dots, kind);
+            known_kinds.insert(shape, kind);
             pieces_of_kind.push(PieceOfKind((piece.clone(), kind)));
         }
     }
@@ -46,9 +49,24 @@ pub fn assign_kinds_to_pieces_by_shape(pieces: &[Piece]) -> Vec<PieceOfKind> {
 }
 
 impl Board {
-    pub fn new(dim: XY, pieces: &[Piece]) -> Board {
-        let pieces = assign_kinds_to_pieces_by_shape(pieces);
-        Board { dim, pieces }
+    pub fn new(dim: XY, pieces: &[PieceOfKind]) -> Result<Board, String> {
+        let mut kinds: HashMap<Kind, &Vec<XY>> = HashMap::new();
+        for PieceOfKind((piece, kind)) in pieces {
+            if let Some(known_shape_for_kind) = kinds.get(kind) {
+                if *known_shape_for_kind != &piece.shape {
+                    return Err(
+                        "Illegal. Two pieces of distinct shape have the same Kind.".to_string()
+                    );
+                }
+            } else {
+                kinds.insert(kind.clone(), &piece.shape);
+            }
+        }
+
+        Ok(Board {
+            dim,
+            pieces: pieces.iter().map(|p| p.clone()).collect(),
+        })
     }
 }
 
@@ -216,9 +234,10 @@ impl LookupGrid {
         for (i_piece, (PieceOfKind((piece, _kind)), placement)) in
             board.pieces.iter().zip(positions.iter()).enumerate()
         {
-            // Got concrete piece, now iterate over all the "dots" that a piece is composed of and put the index of the piece
-            // in the corresponding fields of the lookup grid.
-            for dot in &piece.dots {
+            // Got concrete piece, now iterate over all the "dots" that a piece
+            // is composed of and put the index of the piece in the
+            // corresponding fields of the lookup grid.
+            for dot in &piece.shape {
                 let dot_shifted = *dot + *placement;
                 let is_legal = if dot_shifted.y >= 0
                     && let Some(row_mut) = fields.get_mut(dot_shifted.y as usize)
@@ -272,21 +291,21 @@ impl Hash for LookupGrid {
 #[derive(Clone, Debug)]
 pub struct Piece {
     /// Tells which parts of the board are taken by this [Piece], relative to (0,0).
-    pub dots: Vec<XY>,
+    pub shape: Vec<XY>,
 }
 
 impl Piece {
     pub fn new_block(x: usize, y: usize) -> Self {
-        let mut dots = Vec::with_capacity(x * y);
+        let mut shape = Vec::with_capacity(x * y);
         for iy in 0..y {
             for ix in 0..x {
-                dots.push(XY {
+                shape.push(XY {
                     x: ix as i8,
                     y: iy as i8,
                 })
             }
         }
-        Self { dots }
+        Self { shape }
     }
 }
 
@@ -369,7 +388,8 @@ mod tests {
 
     #[test]
     fn test_next_placements_trivial_1x1() {
-        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(1, 1)]));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &pieces).unwrap());
         let placement = Placement::new(board, &[XY::new(1, 1)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
@@ -406,7 +426,8 @@ mod tests {
 
     #[test]
     fn test_next_placements_trivial_2x2() {
-        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &[Piece::new_block(2, 2)]));
+        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(2, 2)]);
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &pieces).unwrap());
         let placement = Placement::new(board, &[XY::new(0, 0)]).unwrap();
         let mut placement_strings: Vec<String> = placement
             .get_next_placements()
@@ -435,10 +456,9 @@ mod tests {
 
     #[test]
     fn test_next_placements_two_2x1_1x2() {
-        let board = Rc::new(Board::new(
-            XY { x: 3, y: 3 },
-            &[Piece::new_block(1, 2), Piece::new_block(2, 1)],
-        ));
+        let pieces =
+            assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 2), Piece::new_block(2, 1)]);
+        let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &pieces).unwrap());
 
         let placement = match Placement::new(board, &[XY::new(0, 0), XY::new(1, 2)]) {
             Ok(p) => p,
@@ -491,10 +511,9 @@ mod tests {
 
     #[test]
     fn test_eq_hash_two_dots() {
-        let board = Rc::new(Board::new(
-            XY::new(2, 2),
-            &[Piece::new_block(1, 1), Piece::new_block(1, 1)],
-        ));
+        let pieces =
+            assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 1)]);
+        let board = Rc::new(Board::new(XY::new(2, 2), &pieces).unwrap());
 
         assert_equivalent(cross_placements(&board, XY::new(0, 0), XY::new(0, 1)));
         assert_equivalent(cross_placements(&board, XY::new(1, 0), XY::new(1, 1)));
@@ -503,23 +522,20 @@ mod tests {
 
     #[test]
     fn test_eq_hash_different_blocks() {
-        let board = Rc::new(Board::new(
-            XY::new(2, 2),
-            &[Piece::new_block(1, 1), Piece::new_block(1, 2)],
-        ));
+        let pieces =
+            assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 2)]);
+        let board = Rc::new(Board::new(XY::new(2, 2), &pieces).unwrap());
 
         assert_not_equivalent(cross_placements(&board, XY::new(0, 0), XY::new(1, 0)));
     }
 
     fn get_simple_board() -> Board {
-        Board::new(
-            XY { x: 5, y: 4 },
-            &[
-                Piece::new_block(2, 2), // 0
-                Piece::new_block(1, 3), // 1
-                Piece::new_block(2, 1), // 2
-            ],
-        )
+        let pieces = assign_kinds_to_pieces_by_shape(&[
+            Piece::new_block(2, 2), // 0
+            Piece::new_block(1, 3), // 1
+            Piece::new_block(2, 1), // 2
+        ]);
+        Board::new(XY { x: 5, y: 4 }, &pieces).unwrap()
     }
 
     fn get_simple_positions() -> Vec<XY> {
