@@ -1,5 +1,6 @@
 import { Grid } from "./grid";
 import init, { get_all_states_for_board } from "../rust/pkg/klocki_wasm.js";
+import ForceGraph3D from "3d-force-graph";
 
 async function main() {
   await init();
@@ -28,11 +29,29 @@ async function main() {
     });
   });
 
+  const graphContainer = document.getElementById("graph-container") as HTMLDivElement;
+  let graph: ReturnType<typeof ForceGraph3D> | null = null;
+
   computeBtn.addEventListener("click", () => {
     const board = grid.toJsBoard();
     try {
       const stateSpace = get_all_states_for_board(board);
       console.log(stateSpace);
+
+      const graphData = {
+        nodes: stateSpace.nodes.map((_: unknown, i: number) => ({ id: i })),
+        links: stateSpace.edges.map(([source, target]: [number, number]) => ({ source, target })),
+      };
+
+      if (graph) {
+        graph.graphData(graphData);
+      } else {
+        graph = ForceGraph3D()(graphContainer)
+          .graphData(graphData)
+          .nodeLabel((node: { id: number }) => `State ${node.id}`)
+          .width(800)
+          .height(600);
+      }
     } catch (e) {
       console.error("Failed to compute state space:", e);
     }

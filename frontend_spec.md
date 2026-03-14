@@ -6,8 +6,8 @@ A 2D grid rendered on an HTML Canvas.
 
 ### Controls
 - **Width / Height** inputs (1-20): set grid dimensions. Blocks that no longer fit are removed.
-- **Add block** buttons: 1x1, 2x1, 1x2, 2x2. Places the block at the first free position (top-left scan). Alerts if no space.
-- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function and logs the resulting state space to the console.
+- **Add block** buttons: 1x1, 2x1, 1x2, 3x1, 1x3, 2x2. Places the block at the first free position (top-left scan) and selects it. Alerts if no space.
+- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function, logs the resulting state space to the console, and renders it as a 3D force-directed graph (using 3d-force-graph). Nodes are states, edges are transitions.
 
 ### Grid
 - Cell size: 60px.
@@ -17,7 +17,8 @@ A 2D grid rendered on an HTML Canvas.
 
 ### Selection & Movement
 - Click a block to select it. A white highlight border indicates the selected block.
-- Click the same block again or click empty space to deselect.
+- Click empty space to deselect.
+- Drag & drop blocks with the mouse. On release, snaps to nearest grid cell; reverts if collision.
 - Tab cycles through blocks forward, Shift+Tab cycles backward.
 - Arrow keys move the selected block by one cell in that direction.
 - Shift+Arrow selects the nearest block in that direction.

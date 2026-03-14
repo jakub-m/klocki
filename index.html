@@ -38,13 +38,16 @@
   <div class="controls">
     <label>Width: <input id="grid-width" type="number" min="1" max="20" value="5"></label>
     <label>Height: <input id="grid-height" type="number" min="1" max="20" value="5"></label>
-    <button data-add-block="1x1">Add 1x1</button>
-    <button data-add-block="2x1">Add 2x1</button>
-    <button data-add-block="1x2">Add 1x2</button>
-    <button data-add-block="2x2">Add 2x2</button>
+    <button data-add-block="1x1">1x1</button>
+    <button data-add-block="2x1">2x1</button>
+    <button data-add-block="1x2">1x2</button>
+    <button data-add-block="3x1">3x1</button>
+    <button data-add-block="1x3">1x3</button>
+    <button data-add-block="2x2">2x2</button>
     <button id="compute-states">Compute States</button>
   </div>
   <canvas id="grid-canvas"></canvas>
+  <div id="graph-container"></div>
   <script type="module" src="/src/index.ts"></script>
 </body>
 </html>

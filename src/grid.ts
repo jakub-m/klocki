@@ -44,6 +44,12 @@ export class Grid {
 
   private selected: Block | null = null;
 
+  private dragging: Block | null = null;
+  private dragOffsetX = 0;
+  private dragOffsetY = 0;
+  private dragPixelX = 0;
+  private dragPixelY = 0;
+
   constructor(canvas: HTMLCanvasElement, gridW: number, gridH: number) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d")!;
@@ -51,7 +57,10 @@ export class Grid {
     this.gridH = gridH;
     this.resize();
 
-    this.canvas.addEventListener("click", this.onClick);
+    this.canvas.addEventListener("mousedown", this.onMouseDown);
+    this.canvas.addEventListener("mousemove", this.onMouseMove);
+    this.canvas.addEventListener("mouseup", this.onMouseUp);
+    this.canvas.addEventListener("mouseleave", this.onMouseUp);
     window.addEventListener("keydown", this.onKeyDown);
   }
 
@@ -78,14 +87,16 @@ export class Grid {
     const pos = this.findFreePosition(w, h);
     if (!pos) return false;
 
-    this.blocks.push({
+    const block: Block = {
       id: this.nextId++,
       x: pos.x,
       y: pos.y,
       w,
       h,
       color: shapeColor(w, h),
-    });
+    };
+    this.blocks.push(block);
+    this.selected = block;
     this.draw();
     this.logBoard();
     return true;
@@ -139,15 +150,22 @@ export class Grid {
     }
 
     for (const b of this.blocks) {
+      if (b === this.dragging) continue;
       this.drawBlock(b, b.x * cs, b.y * cs);
     }
 
-    if (this.selected) {
-      const s = this.selected;
+    if (this.dragging) {
+      this.drawBlock(this.dragging, this.dragPixelX, this.dragPixelY);
+    }
+
+    const highlight = this.dragging ?? this.selected;
+    if (highlight) {
+      const hx = highlight === this.dragging ? this.dragPixelX : highlight.x * cs;
+      const hy = highlight === this.dragging ? this.dragPixelY : highlight.y * cs;
       const pad = 2;
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 3;
-      ctx.strokeRect(s.x * cs + pad, s.y * cs + pad, s.w * cs - pad * 2, s.h * cs - pad * 2);
+      ctx.strokeRect(hx + pad, hy + pad, highlight.w * cs - pad * 2, highlight.h * cs - pad * 2);
     }
   };
 
@@ -208,12 +226,62 @@ export class Grid {
     return best;
   }
 
-  private onClick = (e: MouseEvent) => {
+  private dragStartX = 0;
+  private dragStartY = 0;
+
+  private onMouseDown = (e: MouseEvent) => {
     const { x, y } = this.canvasCoords(e);
     const block = this.blockAt(x, y);
-    // toggle selection: click same block deselects, click empty deselects
-    this.selected = block === this.selected ? null : block;
+    if (!block) {
+      this.selected = null;
+      this.draw();
+      return;
+    }
+
+    this.selected = block;
+    this.dragging = block;
+    this.dragOffsetX = x - block.x * this.cellSize;
+    this.dragOffsetY = y - block.y * this.cellSize;
+    this.dragPixelX = block.x * this.cellSize;
+    this.dragPixelY = block.y * this.cellSize;
+    this.dragStartX = x;
+    this.dragStartY = y;
+
+    // move to end so it renders on top
+    const idx = this.blocks.indexOf(block);
+    this.blocks.splice(idx, 1);
+    this.blocks.push(block);
+
     this.draw();
+  };
+
+  private onMouseMove = (e: MouseEvent) => {
+    if (!this.dragging) return;
+    const { x, y } = this.canvasCoords(e);
+    this.dragPixelX = x - this.dragOffsetX;
+    this.dragPixelY = y - this.dragOffsetY;
+    this.draw();
+  };
+
+  private onMouseUp = () => {
+    if (!this.dragging) return;
+
+    const b = this.dragging;
+    let snapX = Math.round(this.dragPixelX / this.cellSize);
+    let snapY = Math.round(this.dragPixelY / this.cellSize);
+
+    snapX = Math.max(0, Math.min(this.gridW - b.w, snapX));
+    snapY = Math.max(0, Math.min(this.gridH - b.h, snapY));
+
+    const moved = snapX !== b.x || snapY !== b.y;
+    if (!this.collides(snapX, snapY, b.w, b.h, b)) {
+      b.x = snapX;
+      b.y = snapY;
+    }
+
+    this.dragging = null;
+    this.draw();
+    if (moved) this.logBoard();
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -291,7 +359,10 @@ export class Grid {
   }
 
   destroy() {
-    this.canvas.removeEventListener("click", this.onClick);
+    this.canvas.removeEventListener("mousedown", this.onMouseDown);
+    this.canvas.removeEventListener("mousemove", this.onMouseMove);
+    this.canvas.removeEventListener("mouseup", this.onMouseUp);
+    this.canvas.removeEventListener("mouseleave", this.onMouseUp);
     window.removeEventListener("keydown", this.onKeyDown);
   }
 }
