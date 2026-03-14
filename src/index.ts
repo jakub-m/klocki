@@ -1,9 +1,13 @@
 import { Grid } from "./grid";
+import init, { get_all_states_for_board } from "../rust/pkg/klocki_wasm.js";
 
-function main() {
+async function main() {
+  await init();
+
   const widthInput = document.getElementById("grid-width") as HTMLInputElement;
   const heightInput = document.getElementById("grid-height") as HTMLInputElement;
   const canvas = document.getElementById("grid-canvas") as HTMLCanvasElement;
+  const computeBtn = document.getElementById("compute-states") as HTMLButtonElement;
 
   const grid = new Grid(canvas, parseInt(widthInput.value), parseInt(heightInput.value));
 
@@ -22,6 +26,16 @@ function main() {
         alert("No space on the grid for this block.");
       }
     });
+  });
+
+  computeBtn.addEventListener("click", () => {
+    const board = grid.toJsBoard();
+    try {
+      const stateSpace = get_all_states_for_board(board);
+      console.log(stateSpace);
+    } catch (e) {
+      console.error("Failed to compute state space:", e);
+    }
   });
 }
 

@@ -1,6 +1,3 @@
-default:
-    @just --list
-
 # Build Rust to WASM
 build-rust:
     cd rust && wasm-pack build --target web --out-dir pkg

@@ -7,6 +7,18 @@ export interface Block {
   color: string;
 }
 
+// Matches rust JsBoard/JsPiece/JsXY from wasm.rs
+export interface JsBoard {
+  width: number;
+  height: number;
+  pieces: JsPiece[];
+}
+
+export interface JsPiece {
+  shape: [number, number][];
+  pos: [number, number];
+}
+
 const BLOCK_COLORS = ["#4a90d9", "#d94a4a", "#4ad94a", "#d9d94a", "#d94ad9", "#4ad9d9"];
 
 const SHAPE_COLOR_MAP: Record<string, string> = {};
@@ -59,6 +71,7 @@ export class Grid {
       this.selected = null;
     }
     this.resize();
+    this.logBoard();
   }
 
   addBlock(w: number, h: number): boolean {
@@ -74,6 +87,7 @@ export class Grid {
       color: shapeColor(w, h),
     });
     this.draw();
+    this.logBoard();
     return true;
   }
 
@@ -213,6 +227,15 @@ export class Grid {
       return;
     }
 
+    if (this.selected && (e.key === "Delete" || e.key === "Backspace")) {
+      e.preventDefault();
+      this.blocks.splice(this.blocks.indexOf(this.selected), 1);
+      this.selected = null;
+      this.draw();
+      this.logBoard();
+      return;
+    }
+
     if (!this.selected) return;
 
     let dx = 0, dy = 0;
@@ -244,7 +267,28 @@ export class Grid {
     b.x = nx;
     b.y = ny;
     this.draw();
+    this.logBoard();
   };
+
+  toJsBoard(): JsBoard {
+    return {
+      width: this.gridW,
+      height: this.gridH,
+      pieces: this.blocks.map((b) => {
+        const shape: [number, number][] = [];
+        for (let dy = 0; dy < b.h; dy++) {
+          for (let dx = 0; dx < b.w; dx++) {
+            shape.push([dx, dy]);
+          }
+        }
+        return { shape, pos: [b.x, b.y] };
+      }),
+    };
+  }
+
+  private logBoard() {
+    console.log(this.toJsBoard());
+  }
 
   destroy() {
     this.canvas.removeEventListener("click", this.onClick);
