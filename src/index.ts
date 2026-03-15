@@ -38,8 +38,11 @@ async function main() {
   const heightInput = document.getElementById("grid-height") as HTMLInputElement;
   const canvas = document.getElementById("grid-canvas") as HTMLCanvasElement;
   const computeBtn = document.getElementById("compute-states") as HTMLButtonElement;
+  const followCheckbox = document.getElementById("follow-node") as HTMLInputElement;
   const nodeLimitInput = document.getElementById("node-limit") as HTMLInputElement;
   const edgeLimitInput = document.getElementById("edge-limit") as HTMLInputElement;
+  const nodeCountSpan = document.getElementById("node-count") as HTMLSpanElement;
+  const edgeCountSpan = document.getElementById("edge-count") as HTMLSpanElement;
 
   const saved = stateFromUrl();
   const initW = saved?.gridW ?? parseInt(widthInput.value);
@@ -112,6 +115,20 @@ async function main() {
       visitedEdges.add(edgeKey(prev, id));
     }
     updateGraphColors();
+
+    if (followCheckbox.checked && graph) {
+      const node = graph.graphData().nodes.find((n: any) => n.id === id) as any;
+      if (node && node.x != null) {
+        const dist = 200;
+        const pos = graph.cameraPosition();
+        const angle = Math.atan2(pos.y - node.y, pos.x - node.x);
+        graph.cameraPosition(
+          { x: node.x + dist * Math.cos(angle), y: node.y + dist * Math.sin(angle), z: node.z + dist },
+          { x: node.x, y: node.y, z: node.z },
+          1000,
+        );
+      }
+    }
   }
 
   function updateGraphColors() {
@@ -156,6 +173,13 @@ async function main() {
       visitedNodes = new Set();
       visitedEdges = new Set();
 
+      const nNodes = stateSpace.nodes.length;
+      const nEdges = stateSpace.edges.length;
+      nodeCountSpan.textContent = `(${nNodes})`;
+      edgeCountSpan.textContent = `(${nEdges})`;
+      nodeCountSpan.className = nNodes >= board.node_limit! ? "count-hit" : "";
+      edgeCountSpan.className = nEdges >= board.edge_limit! ? "count-hit" : "";
+
       adjacency = new Map();
       for (const [a, b] of stateSpace.edges as [number, number][]) {
         if (!adjacency.has(a)) adjacency.set(a, new Set());
@@ -185,7 +209,7 @@ async function main() {
       if (graph) {
         graph.graphData(graphData);
       } else {
-        graph = ForceGraph3D({ controlType: "trackball" })(graphContainer)
+        graph = ForceGraph3D({ controlType: "orbit" })(graphContainer)
           .graphData(graphData)
           .nodeLabel(() => "")
           .onNodeClick(onNodeClick as any)
@@ -194,6 +218,11 @@ async function main() {
           .linkColor(() => "#ffffff")
           .width(800)
           .height(600);
+
+        const controls = graph.controls() as any;
+        controls.enableRotate = true;
+        controls.enableZoom = true;
+        controls.zoomToCursor = true;
       }
 
       setCurrentNode(0);
