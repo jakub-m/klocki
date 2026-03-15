@@ -6,8 +6,8 @@ A 2D grid rendered on an HTML Canvas.
 
 ### Controls
 - **Width / Height** inputs (1-20): set grid dimensions. Blocks that no longer fit are removed.
-- **Add block** buttons: 1x1, 2x1, 1x2, 3x1, 1x3, 2x2. Places the block at the first free position (top-left scan) and selects it. Alerts if no space.
-- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function, logs the resulting state space to the console, and renders it as a 3D force-directed graph (using 3d-force-graph). Nodes are states, edges are transitions.
+- **Add block** buttons: 1x1, 2x1, 1x2, 3x1, 1x3, 2x2. Places the block at the first free position (top-left scan) and selects it. Silently does nothing if no space.
+- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function, logs the resulting state space to the console, and renders it as a 3D force-directed graph (using 3d-force-graph). Nodes are states, edges are transitions. Node dragging is disabled. Clicking a node updates the board to reflect that state's piece positions.
 
 ### Grid
 - Cell size: 60px.
@@ -24,3 +24,8 @@ A 2D grid rendered on an HTML Canvas.
 - Shift+Arrow selects the nearest block in that direction.
 - Movement is blocked if the target position is out of bounds or collides with another block.
 - Delete/Backspace removes the selected block.
+
+### URL State
+- Board configuration is persisted in the URL query string: `?g=WxH&b=WxH@X,Y|WxH@X,Y|...`
+- URL is updated on every board change (add/move/delete/resize).
+- On page load, the board is restored from the URL if present.

@@ -31,6 +31,11 @@
       border: 2px solid #333;
       display: block;
     }
+    .main-layout {
+      display: flex;
+      gap: 20px;
+      align-items: flex-start;
+    }
   </style>
 </head>
 <body>
@@ -46,8 +51,10 @@
     <button data-add-block="2x2">2x2</button>
     <button id="compute-states">Compute States</button>
   </div>
-  <canvas id="grid-canvas"></canvas>
-  <div id="graph-container"></div>
+  <div class="main-layout">
+    <canvas id="grid-canvas"></canvas>
+    <div id="graph-container"></div>
+  </div>
   <script type="module" src="/src/index.ts"></script>
 </body>
 </html>

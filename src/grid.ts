@@ -44,6 +44,8 @@ export class Grid {
 
   private selected: Block | null = null;
 
+  onChange: (() => void) | null = null;
+
   private dragging: Block | null = null;
   private dragOffsetX = 0;
   private dragOffsetY = 0;
@@ -338,6 +340,15 @@ export class Grid {
     this.logBoard();
   };
 
+  applyPositions(positions: [number, number][]) {
+    for (let i = 0; i < this.blocks.length && i < positions.length; i++) {
+      this.blocks[i].x = positions[i][0];
+      this.blocks[i].y = positions[i][1];
+    }
+    this.selected = null;
+    this.draw();
+  }
+
   toJsBoard(): JsBoard {
     return {
       width: this.gridW,
@@ -356,6 +367,28 @@ export class Grid {
 
   private logBoard() {
     console.log(this.toJsBoard());
+    this.onChange?.();
+  }
+
+  getState(): { gridW: number; gridH: number; blocks: { w: number; h: number; x: number; y: number }[] } {
+    return {
+      gridW: this.gridW,
+      gridH: this.gridH,
+      blocks: this.blocks.map(b => ({ w: b.w, h: b.h, x: b.x, y: b.y })),
+    };
+  }
+
+  loadBlocks(blockDefs: { w: number; h: number; x: number; y: number }[]) {
+    this.blocks = blockDefs.map(b => ({
+      id: this.nextId++,
+      x: b.x,
+      y: b.y,
+      w: b.w,
+      h: b.h,
+      color: shapeColor(b.w, b.h),
+    }));
+    this.selected = null;
+    this.draw();
   }
 
   destroy() {
