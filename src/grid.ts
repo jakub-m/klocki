@@ -151,23 +151,30 @@ export class Grid {
       ctx.stroke();
     }
 
-    for (const b of this.blocks) {
+    const pp = this.previewPositions;
+
+    for (let i = 0; i < this.blocks.length; i++) {
+      const b = this.blocks[i];
       if (b === this.dragging) continue;
-      this.drawBlock(b, b.x * cs, b.y * cs);
+      const px = pp ? (pp[i]?.[0] ?? b.x) * cs : b.x * cs;
+      const py = pp ? (pp[i]?.[1] ?? b.y) * cs : b.y * cs;
+      this.drawBlock(b, px, py);
     }
 
-    if (this.dragging) {
+    if (this.dragging && !pp) {
       this.drawBlock(this.dragging, this.dragPixelX, this.dragPixelY);
     }
 
-    const highlight = this.dragging ?? this.selected;
-    if (highlight) {
-      const hx = highlight === this.dragging ? this.dragPixelX : highlight.x * cs;
-      const hy = highlight === this.dragging ? this.dragPixelY : highlight.y * cs;
-      const pad = 2;
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(hx + pad, hy + pad, highlight.w * cs - pad * 2, highlight.h * cs - pad * 2);
+    if (!pp) {
+      const highlight = this.dragging ?? this.selected;
+      if (highlight) {
+        const hx = highlight === this.dragging ? this.dragPixelX : highlight.x * cs;
+        const hy = highlight === this.dragging ? this.dragPixelY : highlight.y * cs;
+        const pad = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(hx + pad, hy + pad, highlight.w * cs - pad * 2, highlight.h * cs - pad * 2);
+      }
     }
   };
 
@@ -248,11 +255,6 @@ export class Grid {
     this.dragPixelY = block.y * this.cellSize;
     this.dragStartX = x;
     this.dragStartY = y;
-
-    // move to end so it renders on top
-    const idx = this.blocks.indexOf(block);
-    this.blocks.splice(idx, 1);
-    this.blocks.push(block);
 
     this.draw();
   };
@@ -349,6 +351,10 @@ export class Grid {
     this.draw();
   }
 
+  getPositions(): [number, number][] {
+    return this.blocks.map(b => [b.x, b.y]);
+  }
+
   toJsBoard(): JsBoard {
     return {
       width: this.gridW,
@@ -388,6 +394,18 @@ export class Grid {
       color: shapeColor(b.w, b.h),
     }));
     this.selected = null;
+    this.draw();
+  }
+
+  private previewPositions: [number, number][] | null = null;
+
+  showPreview(positions: [number, number][]) {
+    this.previewPositions = positions;
+    this.draw();
+  }
+
+  clearPreview() {
+    this.previewPositions = null;
     this.draw();
   }
 

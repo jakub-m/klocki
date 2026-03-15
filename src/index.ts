@@ -51,11 +51,6 @@ async function main() {
     if (saved.blocks.length > 0) grid.loadBlocks(saved.blocks);
   }
 
-  grid.onChange = () => {
-    const url = stateToUrl(grid.getState());
-    window.history.replaceState(null, "", url);
-  };
-
   const applySize = () => {
     const w = parseInt(widthInput.value) || 1;
     const h = parseInt(heightInput.value) || 1;
@@ -75,6 +70,72 @@ async function main() {
   let graph: ReturnType<typeof ForceGraph3D> | null = null;
 
   let stateNodes: { positions: [number, number][] }[] = [];
+  let adjacency: Map<number, Set<number>> = new Map();
+  let currentNodeId = -1;
+  let visitedNodes: Set<number> = new Set();
+  let visitedEdges: Set<string> = new Set();
+
+  function edgeKey(a: number, b: number): string {
+    return a < b ? `${a}-${b}` : `${b}-${a}`;
+  }
+
+  function positionsMatch(a: [number, number][], b: [number, number][]): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1]) return false;
+    }
+    return true;
+  }
+
+  function findMatchingNeighbor(positions: [number, number][]): number {
+    if (currentNodeId < 0) return -1;
+    const neighbors = adjacency.get(currentNodeId);
+    if (!neighbors) return -1;
+    for (const n of neighbors) {
+      if (positionsMatch(stateNodes[n].positions, positions)) return n;
+    }
+    return -1;
+  }
+
+  function setCurrentNode(id: number) {
+    const prev = currentNodeId;
+    currentNodeId = id;
+    visitedNodes.add(id);
+    if (prev >= 0 && prev !== id) {
+      visitedEdges.add(edgeKey(prev, id));
+    }
+    updateGraphColors();
+  }
+
+  function updateGraphColors() {
+    if (!graph) return;
+    graph.nodeColor((node: any) => {
+      if (node.id === currentNodeId) return "#ff6600";
+      if (visitedNodes.has(node.id)) return "#ffcc00";
+      return "#6699ff";
+    });
+    graph.linkWidth((link: any) => {
+      const src = typeof link.source === "object" ? link.source.id : link.source;
+      const tgt = typeof link.target === "object" ? link.target.id : link.target;
+      return visitedEdges.has(edgeKey(src, tgt)) ? 3 : 1;
+    });
+    graph.linkColor((link: any) => {
+      const src = typeof link.source === "object" ? link.source.id : link.source;
+      const tgt = typeof link.target === "object" ? link.target.id : link.target;
+      return visitedEdges.has(edgeKey(src, tgt)) ? "#ffffff" : "#334466";
+    });
+  }
+
+  grid.onChange = () => {
+    const url = stateToUrl(grid.getState());
+    window.history.replaceState(null, "", url);
+
+    if (stateNodes.length > 0) {
+      const pos = grid.getPositions();
+      const neighbor = findMatchingNeighbor(pos);
+      if (neighbor >= 0) setCurrentNode(neighbor);
+    }
+  };
 
   computeBtn.addEventListener("click", () => {
     const board = grid.toJsBoard();
@@ -83,6 +144,16 @@ async function main() {
       console.log(stateSpace);
 
       stateNodes = stateSpace.nodes;
+      visitedNodes = new Set();
+      visitedEdges = new Set();
+
+      adjacency = new Map();
+      for (const [a, b] of stateSpace.edges as [number, number][]) {
+        if (!adjacency.has(a)) adjacency.set(a, new Set());
+        if (!adjacency.has(b)) adjacency.set(b, new Set());
+        adjacency.get(a)!.add(b);
+        adjacency.get(b)!.add(a);
+      }
 
       const graphData = {
         nodes: stateSpace.nodes.map((_: unknown, i: number) => ({ id: i })),
@@ -90,7 +161,16 @@ async function main() {
       };
 
       const onNodeClick = (node: { id: number }) => {
+        setCurrentNode(node.id);
         grid.applyPositions(stateNodes[node.id].positions);
+      };
+
+      const onNodeHover = (node: { id: number } | null) => {
+        if (node) {
+          grid.showPreview(stateNodes[node.id].positions);
+        } else {
+          grid.clearPreview();
+        }
       };
 
       if (graph) {
@@ -98,12 +178,16 @@ async function main() {
       } else {
         graph = ForceGraph3D({ controlType: "trackball" })(graphContainer)
           .graphData(graphData)
-          .nodeLabel((node: { id: number }) => `State ${node.id}`)
+          .nodeLabel(() => "")
           .onNodeClick(onNodeClick as any)
+          .onNodeHover(onNodeHover as any)
           .enableNodeDrag(false)
+          .linkColor(() => "#334466")
           .width(800)
           .height(600);
       }
+
+      setCurrentNode(0);
     } catch (e) {
       console.error("Failed to compute state space:", e);
     }

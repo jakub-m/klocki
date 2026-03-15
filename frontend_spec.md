@@ -7,7 +7,7 @@ A 2D grid rendered on an HTML Canvas.
 ### Controls
 - **Width / Height** inputs (1-20): set grid dimensions. Blocks that no longer fit are removed.
 - **Add block** buttons: 1x1, 2x1, 1x2, 3x1, 1x3, 2x2. Places the block at the first free position (top-left scan) and selects it. Silently does nothing if no space.
-- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function, logs the resulting state space to the console, and renders it as a 3D force-directed graph (using 3d-force-graph). Nodes are states, edges are transitions. Node dragging is disabled. Clicking a node updates the board to reflect that state's piece positions.
+- **Compute States** button: sends the current board to the WASM `get_all_states_for_board` function, logs the resulting state space to the console, and renders it as a 3D force-directed graph (using 3d-force-graph). Nodes are states, edges are transitions. Node dragging is disabled. The current state is highlighted in orange, visited nodes in yellow, unvisited in blue. Visited edges are highlighted in yellow. Clicking a graph node updates the board and highlights that node. Moving a piece on the board highlights the matching adjacent node. Hovering over a node temporarily shows that state on the main board (reverts on hover out).
 
 ### Grid
 - Cell size: 60px.
