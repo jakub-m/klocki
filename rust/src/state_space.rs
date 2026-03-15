@@ -77,7 +77,7 @@ impl StateSpace {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{assign_kinds_to_pieces_by_shape, Board, Piece, Placement, XY};
+    use crate::{Board, Piece, Placement, XY, assign_kinds_to_pieces_by_shape};
     use std::rc::Rc;
 
     #[test]
@@ -112,7 +112,8 @@ mod tests {
 
     #[test]
     fn test_simple_state_3x2_1d_2v() {
-        let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 2)]);
+        let pieces =
+            assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 2)]);
         let board = Rc::new(Board::new(XY { x: 3, y: 2 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0), XY::new(1, 0)]).unwrap());
         let ss = StateSpace::new(&placement);
@@ -128,5 +129,19 @@ mod tests {
         //}
 
         assert_eq!(ss.edges.len(), 14, "wrong number of edges");
+    }
+
+    #[test]
+    // http://localhost:5173/?g=4x3&b=2x1%402%2C0%7C1x1%401%2C2%7C2x2%400%2C0%7C1x2%403%2C1
+    fn test_state_space() {
+        let view = r#"
+            1.22
+            1.3.
+            44..
+        "#;
+        let placement = Rc::new(Placement::from_string_view(view));
+        let ss = StateSpace::new(&placement);
+        assert!(ss.edges.len() > 0);
+        assert!(ss.nodes.len() > 0);
     }
 }

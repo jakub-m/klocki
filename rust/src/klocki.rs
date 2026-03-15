@@ -31,7 +31,7 @@ pub struct PieceOfKind((Piece, Kind));
 
 /// Assign kinds to pieces based on shape
 pub fn assign_kinds_to_pieces_by_shape(pieces: &[Piece]) -> Vec<PieceOfKind> {
-    let mut known_kinds: HashMap<Vec<XY>, Kind> = HashMap::new();
+    let mut known_kinds: HashMap<Shape, Kind> = HashMap::new();
     let mut pieces_of_kind: Vec<PieceOfKind> = Vec::new();
 
     for piece in pieces {
@@ -50,7 +50,7 @@ pub fn assign_kinds_to_pieces_by_shape(pieces: &[Piece]) -> Vec<PieceOfKind> {
 
 impl Board {
     pub fn new(dim: XY, pieces: &[PieceOfKind]) -> Result<Board, String> {
-        let mut kinds: HashMap<Kind, &Vec<XY>> = HashMap::new();
+        let mut kinds: HashMap<Kind, &Shape> = HashMap::new();
         for PieceOfKind((piece, kind)) in pieces {
             if let Some(known_shape_for_kind) = kinds.get(kind) {
                 if *known_shape_for_kind != &piece.shape {
@@ -79,6 +79,56 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// For tests, take a string that shows the board, and return the [Placement].
+    /// Same characters in the string contribute to the same [Piece].
+    pub fn from_string_view(view: &str) -> Self {
+        let mut char_to_shape: HashMap<char, Shape> = HashMap::new();
+        for (i_row, row) in view.trim().split("\n").enumerate() {
+            let row = row.trim();
+            for (i_col, field) in row.chars().enumerate() {
+                if [' ', '.', '_'].contains(&field) {
+                    continue;
+                }
+                let xy = XY::new(i_col as i8, i_row as i8);
+                if let Some(shape) = char_to_shape.get_mut(&field) {
+                    shape.push(xy);
+                } else {
+                    char_to_shape.insert(field, vec![xy]);
+                }
+            }
+        }
+
+        let board_dim_x = char_to_shape
+            .values()
+            .flat_map(|s| s.iter().map(|xy| xy.x))
+            .max()
+            .unwrap()
+            + 1;
+        let board_dim_y = char_to_shape
+            .values()
+            .flat_map(|s| s.iter().map(|xy| xy.y))
+            .max()
+            .unwrap()
+            + 1;
+        let dim = XY::new(board_dim_x, board_dim_y);
+
+        let mut pieces: Vec<Piece> = Vec::new();
+        let mut positions: Vec<XY> = Vec::new();
+
+        for (_, shape) in char_to_shape {
+            let min_x = shape.iter().map(|xy| xy.x).min().unwrap();
+            let min_y = shape.iter().map(|xy| xy.y).min().unwrap();
+            let pos = XY::new(min_x, min_y);
+            let shape: Shape = shape.iter().map(|p| *p - pos).collect();
+            pieces.push(Piece { shape });
+            positions.push(pos);
+        }
+
+        let pieces = assign_kinds_to_pieces_by_shape(&pieces);
+        let board = Rc::new(Board::new(dim, &pieces).unwrap());
+        Placement::new(board, &positions).unwrap()
+    }
+
     pub fn new(board: Rc<Board>, positions: &[XY]) -> Result<Placement, String> {
         let positions: Vec<XY> = positions.iter().cloned().collect();
         if positions.len() != board.pieces.len() {
@@ -291,8 +341,10 @@ impl Hash for LookupGrid {
 #[derive(Clone, Debug)]
 pub struct Piece {
     /// Tells which parts of the board are taken by this [Piece], relative to (0,0).
-    pub shape: Vec<XY>,
+    pub shape: Shape,
 }
+
+type Shape = Vec<XY>;
 
 impl Piece {
     pub fn new_block(x: usize, y: usize) -> Self {
@@ -538,7 +590,7 @@ mod tests {
         Board::new(XY { x: 5, y: 4 }, &pieces).unwrap()
     }
 
-    fn get_simple_positions() -> Vec<XY> {
+    fn get_simple_positions() -> Shape {
         vec![XY::new(0, 0), XY::new(3, 0), XY::new(0, 2)]
     }
 
