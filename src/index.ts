@@ -117,9 +117,9 @@ async function main() {
   function updateGraphColors() {
     if (!graph) return;
     graph.nodeColor((node: any) => {
-      if (node.id === currentNodeId) return "#ff6600";
+      if (node.id === currentNodeId) return "#ff0000";
       if (visitedNodes.has(node.id)) return "#ffcc00";
-      return "#6699ff";
+      return "#ffffff";
     });
     graph.linkWidth((link: any) => {
       const src = typeof link.source === "object" ? link.source.id : link.source;
@@ -129,7 +129,7 @@ async function main() {
     graph.linkColor((link: any) => {
       const src = typeof link.source === "object" ? link.source.id : link.source;
       const tgt = typeof link.target === "object" ? link.target.id : link.target;
-      return visitedEdges.has(edgeKey(src, tgt)) ? "#ffffff" : "#334466";
+      return visitedEdges.has(edgeKey(src, tgt)) ? "#ffcc00" : "#ffffff";
     });
   }
 
@@ -191,7 +191,7 @@ async function main() {
           .onNodeClick(onNodeClick as any)
           .onNodeHover(onNodeHover as any)
           .enableNodeDrag(false)
-          .linkColor(() => "#334466")
+          .linkColor(() => "#ffffff")
           .width(800)
           .height(600);
       }
