@@ -32,7 +32,8 @@ function stateFromUrl(): { gridW: number; gridH: number; blocks: { w: number; h:
 }
 
 async function main() {
-  await init();
+  declare const __WASM_PATH__: string;
+  await init(__WASM_PATH__);
 
   const widthInput = document.getElementById("grid-width") as HTMLInputElement;
   const heightInput = document.getElementById("grid-height") as HTMLInputElement;
@@ -212,6 +213,8 @@ async function main() {
         graph = ForceGraph3D({ controlType: "orbit" })(graphContainer)
           .graphData(graphData)
           .nodeLabel(() => "")
+          .nodeOpacity(1)
+          .linkOpacity(1)
           .onNodeClick(onNodeClick as any)
           .onNodeHover(onNodeHover as any)
           .enableNodeDrag(false)
