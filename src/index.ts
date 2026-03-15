@@ -96,7 +96,7 @@ async function main() {
       if (graph) {
         graph.graphData(graphData);
       } else {
-        graph = ForceGraph3D()(graphContainer)
+        graph = ForceGraph3D({ controlType: "trackball" })(graphContainer)
           .graphData(graphData)
           .nodeLabel((node: { id: number }) => `State ${node.id}`)
           .onNodeClick(onNodeClick as any)
