@@ -16,16 +16,27 @@ type RcPlacement = Rc<Placement>;
 /// Index in the vector of nodes.
 type NodeIndex = usize;
 
+#[derive(Debug, Clone, Copy)]
+pub struct EdgeLimit(pub usize);
+#[derive(Debug, Clone, Copy)]
+pub struct NodeLimit(pub usize);
+
 impl StateSpace {
-    pub fn new(initial_placement: &Rc<Placement>) -> StateSpace {
+    /// This can be computationally heavy!
+    pub fn generate_new(
+        initial_placement: &Rc<Placement>,
+        edge_limit: Option<EdgeLimit>,
+        node_limit: Option<NodeLimit>,
+    ) -> StateSpace {
         let mut node_map: HashMap<RcPlacement, NodeIndex> = HashMap::new();
         let mut nodes: Vec<RcPlacement> = Vec::new();
         let mut edges: Vec<(NodeIndex, NodeIndex)> = Vec::new();
         let mut remaining_to_visit: Vec<RcPlacement> = Vec::new();
 
-        let mut handle_next_node = |next: &RcPlacement,
-                                    node_map: &mut HashMap<RcPlacement, NodeIndex>,
-                                    remaining_to_visit: &mut Vec<RcPlacement>|
+        let handle_next_node = |next: &RcPlacement,
+                                node_map: &mut HashMap<RcPlacement, NodeIndex>,
+                                remaining_to_visit: &mut Vec<RcPlacement>,
+                                nodes: &mut Vec<RcPlacement>|
          -> NodeIndex {
             if let Some(next_node_index) = node_map.get(next) {
                 *next_node_index
@@ -38,8 +49,23 @@ impl StateSpace {
             }
         };
 
-        handle_next_node(initial_placement, &mut node_map, &mut remaining_to_visit);
+        handle_next_node(
+            initial_placement,
+            &mut node_map,
+            &mut remaining_to_visit,
+            &mut nodes,
+        );
         while let Some(ref current) = remaining_to_visit.pop() {
+            if let Some(EdgeLimit(edge_limit)) = edge_limit {
+                if edges.len() >= edge_limit {
+                    break;
+                }
+            }
+            if let Some(NodeLimit(node_limit)) = node_limit {
+                if nodes.len() >= node_limit {
+                    break;
+                }
+            }
             // println!("=======================\ncurrent:\n{}", current);
             // hashset because we care only about unique placements.
             let next_placements: HashSet<RcPlacement> = current
@@ -55,7 +81,7 @@ impl StateSpace {
             for next in &next_placements {
                 // println!("next:\n{}", next);
                 let next_node_index =
-                    handle_next_node(next, &mut node_map, &mut remaining_to_visit);
+                    handle_next_node(next, &mut node_map, &mut remaining_to_visit, &mut nodes);
                 // println!("next_node_index {next_node_index}");
                 edges.push((current_node_index, next_node_index));
                 // println!("edge {current_node_index} {next_node_index}");
@@ -85,7 +111,7 @@ mod tests {
         let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
         let board = Rc::new(Board::new(XY { x: 2, y: 1 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
-        let ss = StateSpace::new(&placement);
+        let ss = StateSpace::generate_new(&placement, None, None);
         assert_eq!(ss.nodes.len(), 2, "wrong number of nodes");
         assert_eq!(ss.edges.len(), 2, "wrong number of edges");
     }
@@ -95,7 +121,7 @@ mod tests {
         let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
         let board = Rc::new(Board::new(XY { x: 2, y: 2 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
-        let ss = StateSpace::new(&placement);
+        let ss = StateSpace::generate_new(&placement, None, None);
         assert_eq!(ss.nodes.len(), 4, "wrong number of nodes");
         assert_eq!(ss.edges.len(), 8, "wrong number of edges");
     }
@@ -105,7 +131,7 @@ mod tests {
         let pieces = assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1)]);
         let board = Rc::new(Board::new(XY { x: 3, y: 3 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0)]).unwrap());
-        let ss = StateSpace::new(&placement);
+        let ss = StateSpace::generate_new(&placement, None, None);
         assert_eq!(ss.nodes.len(), 9, "wrong number of nodes");
         assert_eq!(ss.edges.len(), 24, "wrong number of edges");
     }
@@ -116,7 +142,7 @@ mod tests {
             assign_kinds_to_pieces_by_shape(&[Piece::new_block(1, 1), Piece::new_block(1, 2)]);
         let board = Rc::new(Board::new(XY { x: 3, y: 2 }, &pieces).unwrap());
         let placement = Rc::new(Placement::new(board, &[XY::new(0, 0), XY::new(1, 0)]).unwrap());
-        let ss = StateSpace::new(&placement);
+        let ss = StateSpace::generate_new(&placement, None, None);
         assert_eq!(ss.nodes.len(), 6, "wrong number of nodes");
 
         //for (e1, e2) in &ss.edges {
@@ -140,7 +166,7 @@ mod tests {
             44..
         "#;
         let placement = Rc::new(Placement::from_string_view(view));
-        let ss = StateSpace::new(&placement);
+        let ss = StateSpace::generate_new(&placement, None, None);
         assert!(ss.edges.len() > 0);
         assert!(ss.nodes.len() > 0);
     }

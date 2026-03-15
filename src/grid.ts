@@ -12,6 +12,8 @@ export interface JsBoard {
   width: number;
   height: number;
   pieces: JsPiece[];
+  node_limit?: number;
+  edge_limit?: number;
 }
 
 export interface JsPiece {

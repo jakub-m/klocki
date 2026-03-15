@@ -38,6 +38,8 @@ async function main() {
   const heightInput = document.getElementById("grid-height") as HTMLInputElement;
   const canvas = document.getElementById("grid-canvas") as HTMLCanvasElement;
   const computeBtn = document.getElementById("compute-states") as HTMLButtonElement;
+  const nodeLimitInput = document.getElementById("node-limit") as HTMLInputElement;
+  const edgeLimitInput = document.getElementById("edge-limit") as HTMLInputElement;
 
   const saved = stateFromUrl();
   const initW = saved?.gridW ?? parseInt(widthInput.value);
@@ -64,6 +66,11 @@ async function main() {
       const [w, h] = btn.dataset.addBlock!.split("x").map(Number);
       grid.addBlock(w, h);
     });
+  });
+
+  document.getElementById("clear-blocks")!.addEventListener("click", () => {
+    grid.loadBlocks([]);
+    grid.onChange?.();
   });
 
   const graphContainer = document.getElementById("graph-container") as HTMLDivElement;
@@ -117,7 +124,7 @@ async function main() {
     graph.linkWidth((link: any) => {
       const src = typeof link.source === "object" ? link.source.id : link.source;
       const tgt = typeof link.target === "object" ? link.target.id : link.target;
-      return visitedEdges.has(edgeKey(src, tgt)) ? 3 : 1;
+      return visitedEdges.has(edgeKey(src, tgt)) ? 5 : 2;
     });
     graph.linkColor((link: any) => {
       const src = typeof link.source === "object" ? link.source.id : link.source;
@@ -139,6 +146,8 @@ async function main() {
 
   computeBtn.addEventListener("click", () => {
     const board = grid.toJsBoard();
+    board.node_limit = parseInt(nodeLimitInput.value) || 1000;
+    board.edge_limit = parseInt(edgeLimitInput.value) || 10000;
     try {
       const stateSpace = get_all_states_for_board(board);
       console.log(stateSpace);

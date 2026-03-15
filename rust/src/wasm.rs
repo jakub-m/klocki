@@ -9,6 +9,10 @@ pub struct JsBoard {
     pub width: u64,
     pub height: u64,
     pub pieces: Vec<JsPiece>,
+    #[serde(default)]
+    pub node_limit: Option<usize>,
+    #[serde(default)]
+    pub edge_limit: Option<usize>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -55,7 +59,9 @@ pub fn get_all_states_for_board(config: JsValue) -> Result<JsValue, JsError> {
 
     let board = Rc::new(Board::new(dim, &pieces).map_err(|e| JsError::new(&e))?);
     let placement = Rc::new(Placement::new(board, &positions).map_err(|e| JsError::new(&e))?);
-    let state_space = StateSpace::new(&placement);
+    let node_limit = js_board.node_limit.map(NodeLimit);
+    let edge_limit = js_board.edge_limit.map(EdgeLimit);
+    let state_space = StateSpace::generate_new(&placement, edge_limit, node_limit);
 
     let js_state_space = JsStateSpace {
         nodes: state_space
